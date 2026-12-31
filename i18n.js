@@ -1,0 +1,3680 @@
+
+// GEN Yoga shared internationalization, native platform detector & welcome-bonus sunset engine.
+// Loaded by public pages and client profile.
+(function() {
+    // Calendario oficial de cierre del Bono de Bienvenida (hora peninsular Europe/Madrid):
+    // - Hasta 31/12/2026 23:59:59 Madrid ('active'): captación y canje activos (solo clases < 01/02/2027).
+    // - 01/01/2027 00:00:00 – 31/01/2027 23:59:59 Madrid ('last_month'): último mes del bono de bienvenida;
+    //   aviso "Aprovecha esta oportunidad", nuevas altas siguen recibiendo bono, pero todos caducan el 31/01/2027.
+    // - Desde 01/02/2027 00:00:00 Madrid ('retired'): desaparición total (0 saldos, 0 menciones, 0 notificaciones).
+    // - Desde hoy mismo: ninguna clase con fecha_inicio >= 01/02/2027 00:00 Madrid puede reservarse con bono de bienvenida.
+    var NOTICE_START_ISO = '2026-12-31T23:00:00Z';
+    var SIGNUP_CUTOFF_ISO = '2027-01-31T23:00:00Z';
+    var REDEEM_CUTOFF_ISO = '2027-01-31T23:00:00Z';
+    var CLASS_CUTOFF_ISO = '2027-01-31T23:00:00Z';
+    var NOTICE_START_MS = Date.parse(NOTICE_START_ISO);
+    var SIGNUP_CUTOFF_MS = Date.parse(SIGNUP_CUTOFF_ISO);
+    var REDEEM_CUTOFF_MS = Date.parse(REDEEM_CUTOFF_ISO);
+    var CLASS_CUTOFF_MS = Date.parse(CLASS_CUTOFF_ISO);
+
+    function getNowMs() {
+        if (typeof window.__GEN_YOGA_SIM_NOW_MS === 'number' && isFinite(window.__GEN_YOGA_SIM_NOW_MS)) {
+            return window.__GEN_YOGA_SIM_NOW_MS;
+        }
+        return Date.now();
+    }
+
+    function getPhase(customNowMs) {
+        var now = (typeof customNowMs === 'number' && isFinite(customNowMs)) ? customNowMs : getNowMs();
+        if (now < NOTICE_START_MS) return 'active';
+        if (now < REDEEM_CUTOFF_MS) return 'last_month';
+        return 'retired';
+    }
+
+    function parseClassDateMs(classDateOrIso) {
+        if (classDateOrIso == null || classDateOrIso === '') return NaN;
+        if (typeof classDateOrIso === 'number') return isFinite(classDateOrIso) ? classDateOrIso : NaN;
+        if (classDateOrIso instanceof Date) {
+            var t = classDateOrIso.getTime();
+            return isFinite(t) ? t : NaN;
+        }
+        if (typeof classDateOrIso === 'object' && classDateOrIso.fecha_inicio) {
+            return parseClassDateMs(classDateOrIso.fecha_inicio);
+        }
+        var parsed = Date.parse(String(classDateOrIso));
+        return isFinite(parsed) ? parsed : NaN;
+    }
+
+    function canRedeemForClass(classDateOrIso, customNowMs) {
+        if (getPhase(customNowMs) === 'retired') return false;
+        var classMs = parseClassDateMs(classDateOrIso);
+        if (isFinite(classMs) && classMs >= CLASS_CUTOFF_MS) return false;
+        return true;
+    }
+
+    function applyDom() {
+        try {
+            var phase = getPhase();
+            var rootEl = document.documentElement;
+            if (rootEl) {
+                rootEl.classList.toggle('welcome-promo-last-month', phase === 'last_month');
+                rootEl.classList.toggle('welcome-promo-ended', phase === 'retired');
+                rootEl.classList.toggle('welcome-promo-retired', phase === 'retired');
+            }
+            if (phase === 'retired' && document.head && !document.getElementById('gy-welcome-retired-style')) {
+                var st = document.createElement('style');
+                st.id = 'gy-welcome-retired-style';
+                st.textContent = 'html.welcome-promo-retired #flash-welcome-modal,html.welcome-promo-retired #tab-ofertas,html.welcome-promo-retired #section-ofertas,html.welcome-promo-retired #register-welcome-bonus-banner,html.welcome-promo-retired [data-welcome-promo-only],html.welcome-promo-retired [data-welcome-last-month-only]{display:none!important}';
+                document.head.appendChild(st);
+            }
+
+            // Bloques de aviso exclusivos del último mes (01/01/2027 - 31/01/2027)
+            document.querySelectorAll('[data-welcome-last-month-only]').forEach(function(el) {
+                if (phase === 'last_month') {
+                    el.classList.remove('hidden');
+                    el.style.display = '';
+                    el.removeAttribute('aria-hidden');
+                } else {
+                    el.classList.add('hidden');
+                    el.style.display = 'none';
+                    el.setAttribute('aria-hidden', 'true');
+                }
+            });
+
+            if (phase !== 'retired') return;
+
+            // 1. Ocultar modal flash de bienvenida en index.html
+            var flashModal = document.getElementById('flash-welcome-modal');
+            if (flashModal) {
+                flashModal.style.display = 'none';
+                flashModal.setAttribute('inert', '');
+                flashModal.setAttribute('aria-hidden', 'true');
+            }
+
+            // 2. Ocultar cualquier bloque marcado exclusivamente para la promo de bienvenida
+            document.querySelectorAll('[data-welcome-promo-only], [data-welcome-last-month-only], #register-welcome-bonus-banner').forEach(function(el) {
+                el.classList.add('hidden');
+                el.style.display = 'none';
+                el.setAttribute('aria-hidden', 'true');
+            });
+
+            // 3. Ocultar pestaña y sección de Ofertas (Bono de Bienvenida) en tarifas/ofertas/clases_yoga/consultas/eventos
+            var tabOfertas = document.getElementById('tab-ofertas');
+            var secOfertas = document.getElementById('section-ofertas');
+            if (tabOfertas) {
+                tabOfertas.classList.add('hidden');
+                tabOfertas.style.display = 'none';
+                tabOfertas.setAttribute('aria-hidden', 'true');
+            }
+            if (secOfertas) {
+                var wasVisible = !secOfertas.classList.contains('hidden');
+                secOfertas.classList.add('hidden');
+                secOfertas.style.display = 'none';
+                secOfertas.setAttribute('aria-hidden', 'true');
+                if (wasVisible) {
+                    if (typeof window.updateLocalCategoryView === 'function') {
+                        try { window.updateLocalCategoryView('yoga'); } catch (_) {}
+                    }
+                    var secYoga = document.getElementById('section-yoga');
+                    var tabYoga = document.getElementById('tab-yoga');
+                    if (secYoga) {
+                        secYoga.classList.remove('hidden');
+                        secYoga.style.display = '';
+                    }
+                    if (tabYoga) {
+                        tabYoga.setAttribute('aria-selected', 'true');
+                        tabYoga.classList.add('active-tab');
+                    }
+                }
+            }
+        } catch (_) {}
+    }
+
+    window.GEN_WELCOME_SUNSET = {
+        NOTICE_START_ISO: NOTICE_START_ISO,
+        SIGNUP_CUTOFF_ISO: SIGNUP_CUTOFF_ISO,
+        REDEEM_CUTOFF_ISO: REDEEM_CUTOFF_ISO,
+        CLASS_CUTOFF_ISO: CLASS_CUTOFF_ISO,
+        NOTICE_START_MS: NOTICE_START_MS,
+        SIGNUP_CUTOFF_MS: SIGNUP_CUTOFF_MS,
+        REDEEM_CUTOFF_MS: REDEEM_CUTOFF_MS,
+        CLASS_CUTOFF_MS: CLASS_CUTOFF_MS,
+        getPhase: getPhase,
+        isNoticeActive: function(nowMs) { return getPhase(nowMs) === 'last_month'; },
+        isPromoPublicActive: function(nowMs) { return getPhase(nowMs) !== 'retired'; },
+        canRedeemExisting: function(nowMs) { return getPhase(nowMs) !== 'retired'; },
+        canRedeemForClass: canRedeemForClass,
+        isFullyRetired: function(nowMs) { return getPhase(nowMs) === 'retired'; },
+        applyDom: applyDom
+    };
+})();
+
+(function() {
+    function detectNativeApp() {
+        try {
+            var isNative = !!(window.isNativeApp)
+                || !!(window.Capacitor && (window.Capacitor.isNativePlatform ? window.Capacitor.isNativePlatform() : (window.Capacitor.getPlatform && window.Capacitor.getPlatform() !== 'web')))
+                || window.location.protocol === 'capacitor:'
+                || window.location.protocol === 'ionic:'
+                || (window.location.hostname === 'localhost' && !window.location.port && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+            var isAndroid = isNative && (
+                (window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android') ||
+                /Android/i.test(navigator.userAgent || '')
+            );
+            if (isNative) {
+                if (document.documentElement) {
+                    document.documentElement.classList.add('is-native-app');
+                    if (isAndroid) document.documentElement.classList.add('is-android-app');
+                    else document.documentElement.classList.remove('is-android-app');
+                }
+                var metaTheme = document.querySelector('meta[name="theme-color"]');
+                if (metaTheme) {
+                    metaTheme.setAttribute('content', '#26160c');
+                }
+                var ensureShield = function() {
+                    if (document.body && !document.getElementById('gy-notch-shield')) {
+                        var shield = document.createElement('div');
+                        shield.id = 'gy-notch-shield';
+                        shield.className = 'gy-notch-shield';
+                        shield.setAttribute('aria-hidden', 'true');
+                        document.body.prepend(shield);
+                    }
+                };
+                if (document.body) {
+                    ensureShield();
+                } else {
+                    document.addEventListener('DOMContentLoaded', ensureShield);
+                }
+            } else {
+                if (document.documentElement) {
+                    document.documentElement.classList.remove('is-native-app');
+                }
+                var existing = document.getElementById('gy-notch-shield');
+                if (existing) {
+                    existing.remove();
+                }
+            }
+        } catch (e) {}
+    }
+    detectNativeApp();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', detectNativeApp);
+    }
+    window.addEventListener('load', detectNativeApp);
+})();
+
+const translations = {
+    es: {
+        // Navigation & Menu
+        "nav_sessions": "SESIONES",
+        "nav_clases": "CLASES",
+        "nav_tarifas": "TARIFAS",
+        "nav_maestros": "MAESTROS",
+        "nav_profesores": "PROFESORES",
+        "nav_perfil": "MI PERFIL",
+        "nav_inicio": "Inicio",
+        "btn_back_home": "Inicio",
+        "btn_prof_all": "Todos",
+        "page_title_index": "GEN Yoga | Studio",
+        "page_title_clases": "GEN Yoga | Clases",
+        "page_title_tarifas": "Tarifas y Bonos de Clases | GEN Yoga",
+        "page_title_ofertas": "Ofertas y Promociones | GEN Yoga",
+        "page_title_clases_yoga": "Tarifas de Clases de Yoga y Bonos | GEN Yoga",
+        "page_title_consultas": "Tarifas de Consultas de Psicología, Ayurveda y Salud | GEN Yoga",
+        "page_title_eventos": "Tarifas de Talleres y Eventos Especiales | GEN Yoga",
+        "page_title_maestros": "GEN Yoga | Maestros",
+        "page_title_profile": "Mi perfil | GEN Yoga",
+        "page_title_success": "¡Gracias por tu compra! | GEN Yoga",
+        "page_title_cancel": "Reserva Cancelada - GEN Yoga",
+        "page_title_404": "Página no encontrada - GEN Yoga",
+        "forgot_password_link": "¿Has olvidado tu contraseña?",
+        "recover_pwd_title": "Recuperar Contraseña",
+        "recover_pwd_subtitle": "Restablece tu acceso con tu email o teléfono registrado",
+        "recover_pwd_btn_verify": "Comprobar cuenta",
+        "recover_pwd_btn_submit": "Guardar nueva contraseña",
+        "recover_pwd_back_to_login": "Volver al inicio de sesión",
+        "month_0": "Enero",
+        "month_1": "Febrero",
+        "month_2": "Marzo",
+        "month_3": "Abril",
+        "month_4": "Mayo",
+        "month_5": "Junio",
+        "month_6": "Julio",
+        "month_7": "Agosto",
+        "month_8": "Septiembre",
+        "month_9": "Octubre",
+        "month_10": "Noviembre",
+        "month_11": "Diciembre",
+
+        // index.html Central Hero
+        "hero_quote": "En GEN Yoga fusionamos movimiento, respiración y consciencia para crear un espacio donde tu cuerpo y tu mente encuentren su equilibrio natural...",
+        "hero_btn_more": "Ver más",
+        "hero_subquote": "Tu refugio, tu energía, tu momento",
+        "marquee_text": "NUEVO BONO DE BIENVENIDA · 1ª CLASE DE YOGA A 0 € AL CREAR TU CUENTA &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ECOSISTEMA DE SALUD INTEGRATIVA &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; EN ALIANZA CON FARMACIA Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; CENTRO LIDERADO POR PROFESIONALES SANITARIOS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1ª CLASE DE YOGA GRATIS (0 €) EN CUALQUIER HORARIO REGULAR &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; YOGA Y MEDITACIÓN &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; BONOS FLEXIBLES",
+
+        // index.html Modals
+        "modal_history_title": "GEN YOGA",
+        "modal_history_back_home": "Volver al inicio",
+        "modal_history_presentation_label": "GEN YOGA · PRESENTACIÓN",
+        "modal_history_view_sessions": "Ver nuestras sesiones →",
+        "modal_history_close": "Cerrar",
+        "modal_history_video_title": "Vídeo de presentación de GEN Yoga",
+        "modal_history_eyebrow": "Conoce nuestro centro",
+        "modal_history_sec1_title": "Historia de la marca",
+        "modal_history_sec1_p1": "Estudio GEN Yoga es un espacio de bienestar individual y colectivo, nacido del compromiso con la salud física, mental y emocional desde el autoconocimiento y la capacitación como estrategia preventiva y sostenible.",
+        "modal_history_sec1_bullet1": "<strong>GEN</strong> tiene diversas connotaciones, una de ellas con el fundamento biológico de la salud. En ese sentido, estudio GEN Yoga es el primer centro de bienestar integrativo de Castilla-La Mancha liderado por una farmacéutica, Ana Isabel Meroño, instructora de yoga y especializada en nutrición, calidad del sueño, así como disciplinas orientales del bienestar. Desde tus GENes hasta tus emociones.",
+        "modal_history_sec1_bullet2": "Ana también gestiona la Farmacia Q19, a solo unos pasos del Estudio GEN Yoga, por lo cual ambos espacios contribuyen a la idea del ecosistema de la salud, tanto preventiva (GEN Yoga) como farmacológica (Q19), desde el rigor profesional y la atención adaptada a cada cliente.",
+        "modal_history_sec1_p2": "Estas sinergias no solo contribuyen al bienestar individual, sino al comunitario, haciendo del barrio y su entorno un lugar con más oportunidades y mejores servicios para tu salud.",
+        "modal_history_sec1_p3": "Creemos que la medicina convencional es imprescindible, pero no suficiente por sí sola, y por eso creamos un espacio donde las personas puedan escucharse, cuidarse y acompañarse de manera consciente y activa. Un proceso de presencialidad del bienestar en tiempo y espacios.",
+        "modal_history_sec1_p4": "Estudio GEN Yoga surge como una referencia que amplía la concepción del bienestar, tanto por sus servicios de yoga, como por sus profesionales (médicos, farmacéuticos, psicólogos, fisioterapeutas, nutricionistas), conectando GENeraciones. Para ello fomentamos la reGENeración personal y colectiva, esto es, la salud física, mental y emocional, promoviendo tu bienestar integral a través de la experiencia corporal, la atención consciente y los vínculos humanos.",
+        "modal_history_mision_title": "Misión",
+        "modal_history_mision_p1": "Acompañar a las personas a lograr su bienestar integral a través de prácticas físicas y espirituales, desde el yoga, y mediante asanas, respiración consciente, música, meditación y diálogo en un espacio profesional, humano y accesible.",
+        "modal_history_mision_p2": "Lograr una atención personalizada, multidisciplinar y continuada, ampliando tus horizontes de salud preventiva y conectando contigo, tu grupo, tu barrio, tu ciudad, tu tierra.",
+        "modal_history_vision_title": "Visión",
+        "modal_history_vision_p1": "Ser un espacio inclusivo e interGENeracional que inspire confianza y GENere bienestar, otorgando para ello herramientas de autocuidado, capacitando al cliente para superar sus limitaciones, y conectando GENeraciones y saberes.",
+        "modal_history_vision_p2": "Estudio GEN Yoga aspira a ofrecer una atención plena al usuario – al prójimo, en sinergia con Farmacia Q19, para contribuir a la reGENeración personal y colectiva de quienes lo forman, sus clientes, sus profesionales, su dirección, haciendo de Albacete una comunidad activa y atractiva, comprometida con la salud integral.",
+        "modal_history_value_title": "Propuesta de Valor",
+        "modal_history_value_bullet1_title": "• Prevención e Integración:",
+        "modal_history_value_bullet1_desc": "Combina yoga y prácticas conscientes, físicas y espirituales, con un enfoque riguroso, desde la ética clínica y la evidencia farmacológica, por ejemplo, la Respiración SOMA o el yoga terapéutico, promoviendo salud real y responsable.",
+        "modal_history_value_bullet1_sub": "Para ello, atiende las comorbilidades que causan malestar, dolor o enfermedad, como la alimentación, el estado físico y mental, y la gestión emocional.",
+        "modal_history_value_bullet2_title": "• Acompañamiento Personalizado:",
+        "modal_history_value_bullet2_desc": "Brinda confianza, seguridad y respeto mediante procesos individuales y continuados para cada persona.",
+        "modal_history_value_bullet2_sub": "Para ello, pone a disposición del cliente diversas opciones y diversos profesionales que complementan los servicios del ciclo de vida en bienestar.",
+        "modal_history_value_bullet3_title": "• Comunidad y Continuidad:",
+        "modal_history_value_bullet3_desc": "Fortalece el vínculo entre estudio, farmacia y comunidad, GENerando bienestar, seguimiento y sentido de pertenencia.",
+        "modal_history_value_bullet3_sub": "Para ello, ofrece recursos digitales, como una aplicación móvil única, y presenciales, como la atención en GEN Yoga y Farmacia Q19, ambas en una misma calle, mismo barrio, misma ciudad, donde converGEN perfiles y saberes GENeracionales diversos.",
+        "footer_legal": "Aviso legal",
+        "footer_privacy": "Política de privacidad",
+        "profile_footer_legal": "Aviso Legal",
+        "rgpd_table_title": "Información Básica sobre Protección de Datos",
+        "rgpd_finalidad_label": "Finalidad",
+        "rgpd_finalidad_val": "Gestión de su zona privada, creación de cuenta de cliente",
+        "rgpd_legitimacion_label": "Legitimación",
+        "rgpd_legitimacion_val": "Relación precontractual con el interesado.",
+        "rgpd_destinatarios_label": "Destinatarios",
+        "rgpd_destinatarios_val": "Responsable de esta web y empresa de hosting",
+        "rgpd_derechos_label": "Derechos",
+        "rgpd_derechos_val": "Tiene derecho a ejercitar sus derechos de acceso, rectificación, cancelación así como el resto de derechos tal y como se explica en la política de privacidad.",
+        "rgpd_info_adicional_label": "Info adicional",
+        "rgpd_info_adicional_text": "Puede consultar la información adicional en el apartado",
+        "rgpd_info_adicional_link": "“Política de Privacidad”",
+        "rgpd_checkbox_label": "He leído la información legal y acepto la",
+        "rgpd_alert_required": "Debes leer la información legal y marcar la casilla de aceptación de la política de privacidad para crear tu cuenta.",
+        "cookie_banner_text": "Utilizamos cookies propias y de terceros con fines técnicos, analíticos y de seguridad conforme a nuestra <a href=\"politica-privacidad.html\" style=\"color:#e06b53; text-decoration:underline; font-weight:600;\">Política de Privacidad</a> y <a href=\"aviso-legal.html\" style=\"color:#e06b53; text-decoration:underline; font-weight:600;\">Aviso Legal</a>. Puedes aceptar todas las cookies o rechazar las no necesarias.",
+        "cookie_accept": "Aceptar todas",
+        "cookie_reject": "Rechazar no necesarias",
+        "cancel_page_title": "Pago Cancelado",
+        "cancel_page_message": "Parece que el proceso de pago ha sido cancelado y no se ha realizado ningún cargo. No te preocupes, puedes volver a intentarlo cuando estés listo.",
+        "nf_title": "Página no encontrada",
+        "nf_message": "La página que buscas no existe o se ha movido. Puede que el enlace esté anticuado o que se haya escrito mal la dirección.",
+        "nf_btn_home": "Volver al inicio",
+        "nf_btn_rates": "Ver clases y tarifas",
+        "cancel_btn_rates": "Volver a Tarifas",
+        "cancel_btn_profile": "Volver a mi Perfil",
+        "cancel_btn_profile_go": "Ir a mi Perfil",
+        "cancel_dest_profile": "tu perfil",
+        "cancel_dest_rates": "tarifas",
+        "cancel_redirect_to": "Redirigiéndote a {dest} en ",
+        "cancel_redirect_suffix": " segundos...",
+
+        // clases.html (Sessions list)
+        "classes_title": "Escoge tus sesiones",
+        "classes_subtitle": "Descubre nuestros estilos de yoga",
+        "classes_card_vinyasa_title": "Power Vinyasa",
+        "classes_vinyasa_tagline": "¿Lista para fluir con energía y fuerza?",
+        "classes_card_vinyasa_desc": "Una práctica dinámica, fluida y vigorosa donde cada respiración guía el movimiento. Conecta posturas continuas (vinyasas) que desarrollan fuerza muscular, equilibrio, resistencia y concentración mientras tu cuerpo se mueve al ritmo de tu propia energía.",
+        "classes_card_hombres_title": "Yoga Alineación",
+        "classes_hombres_tagline": "Ajuste preciso, fuerza y consciencia corporal.",
+        "classes_card_hombres_desc": "Una práctica basada en el ajuste preciso y la correcta alineación del cuerpo. Adaptada a las condiciones de cada persona para profundizar de forma segura y consciente en cada asana, liberar sobrecargas y cultivar presencia y estabilidad.",
+        "classes_card_alineacion_title": "Yoga Alineación",
+        "classes_alineacion_tagline": "Ajuste preciso, fuerza y consciencia corporal.",
+        "classes_card_alineacion_desc": "Una práctica basada en el ajuste preciso y la correcta alineación del cuerpo. Adaptada a las condiciones de cada persona para profundizar de forma segura y consciente en cada asana, liberar sobrecargas y cultivar presencia y estabilidad.",
+        "classes_card_para_todos_title": "Yoga para Todos",
+        "classes_para_todos_tagline": "Alineación, consciencia y práctica a tu medida.",
+        "classes_card_para_todos_desc": "Una sesión equilibrada, accesible y adaptada a cualquier condición física o nivel de experiencia. Basada en el ajuste postural y la alineación precisa, enseña a escuchar el cuerpo, ganar movilidad progresiva y sentir los beneficios profundos de cada asana sin forzar.",
+        "classes_card_restaurativo_title": "Yoga Integral Adaptado",
+        "classes_restaurativa_tagline": "Martes y jueves 17:45 h · Práctica consciente y adaptada.",
+        "classes_card_restaurativa_desc": "Una práctica completa, pausada y accesible que combina asanas, respiración guiada y relajación consciente. Impartida por Yanira los martes y jueves a las 17:45 h, adaptada a las necesidades y ritmo de cada persona para cultivar fuerza, movilidad y bienestar sin forzar.",
+        "classes_cta_tagline": "Tu práctica empieza aquí",
+        "classes_cta_title": "¿No sabes por <br>dónde empezar?",
+        "classes_cta_desc": "Ven a probar tu primera sesión sin compromiso. Te acompañamos a elegir el estilo y ritmo que mejor conecte con tu energía.",
+        "classes_cta_btn": "Reservar mi primera clase",
+        "classes_scroll_prompt": "Ver más clases",
+        "classes_scroll_arrow_text": "Ver más clases",
+        "classes_scroll_arrow_doubt": "¿Tienes dudas?",
+        "classes_tab_vinyasa": "POWER VINYASA",
+        "classes_tab_hombres": "ALINEACIÓN",
+        "classes_tab_alineacion": "ALINEACIÓN",
+        "classes_tab_para_todos": "PARA TODOS",
+        "classes_tab_restaurativo": "INTEGRAL ADAPTADO",
+        "classes_tab_talleres": "EVENTOS",
+        "btn_cat_yoga": "Clases de Yoga",
+        "btn_cat_consultas": "Consultas",
+        "btn_cat_talleres": "Eventos",
+        "classes_calendar_btn": "Ver horario semanal",
+        "classes_consultas_calendar_btn": "Ver disponibilidad",
+        "classes_talleres_calendar_btn": "Ver calendario de eventos",
+        "classes_card_taller_int_title": "Talleres Intensivos",
+        "classes_taller_int_tagline": "Profundización, práctica y autoconocimiento.",
+        "classes_card_taller_int_desc": "Espacios monográficos de inmersión y aprendizaje intensivo para profundizar en asana, alineación biomecánica, filosofía y desarrollo consciente.",
+        "classes_card_masterclass_title": "Masterclasses Especiales",
+        "classes_masterclass_tagline": "Experiencias transformadoras con maestros invitados.",
+        "classes_card_masterclass_desc": "Sesiones maestras y masterclasses especiales impartidas por maestros de amplia trayectoria y profesores invitados de referencia nacional e internacional.",
+        "classes_card_salud_title": "Salud Integrativa & Bienestar",
+        "classes_salud_tagline": "Cuidado holístico: mente, cuerpo y hábitos conscientes.",
+        "classes_card_salud_desc": "Talleres vivenciales de salud integrativa, nutrición consciente, fitoterapia, Ayurveda aplicado y gestión emocional en grupo.",
+        "footer_address": "Calle San Carlos 2, Albacete",
+        "calendar_mode_classes": "Clases de Yoga",
+        "calendar_mode_consultations": "Consultas",
+        "calendar_mode_workshops": "Eventos y Clases Especiales",
+        "calendar_spot_free": "Disponible",
+        "calendar_spot_occupied": "Ocupada",
+        "calendar_book_consultation": "Reservar consulta",
+
+        // tarifas.html (Pricing)
+        "rates_title": "Tarifas",
+        "rates_yoga_section_title": "Clases y bonos de yoga",
+        "rates_consultas_section_title": "Consultas y terapias",
+        "rates_talleres_section_title": "Talleres y eventos",
+        "rates_tab_yoga": "Clases",
+        "rates_tab_psy": "Consultas",
+        "rates_tab_workshops": "Eventos",
+        "rates_tab_types": "Tipos de tarifas",
+        "rates_psy_item_individual_1": "Acompañamiento psicoterapéutico (1ª sesión)",
+        "rates_psy_item_individual_follow": "Acompañamiento psicoterapéutico (siguientes)",
+        "rates_psy_item_couple_1": "Terapia de pareja (1ª sesión)",
+        "rates_psy_item_couple_follow": "Terapia de pareja (siguientes)",
+        "rates_ayur_item_first": "Primera consulta",
+        "rates_ayur_item_follow": "Seguimiento",
+        "rates_ayur_item_bond3": "Bono Salud Integrativa (3 sesiones)",
+        "rates_ayur_item_bond6": "Bono Salud Integrativa (6 sesiones)",
+        "rates_ayur_buy_btn_bond3": "Comprar Bono 3 (170 €)",
+        "rates_ayur_buy_btn_bond6": "Comprar Bono 6 (280 €)",
+        "rates_tab_offers": "Ofertas",
+        "rates_suelta_title": "Clase suelta",
+        "rates_suelta_cat": "Yoga",
+        "rates_suelta_feat1": "1 clase de yoga",
+        "rates_suelta_feat2": "Reserva desde tu perfil o recepción",
+        "rates_suelta_feat3": "60 días naturales desde la compra",
+        "rates_selected_class_label": "Clase seleccionada",
+        "rates_selected_class_loading": "Comprobando la clase seleccionada...",
+        "rates_selected_class_unavailable": "La clase seleccionada ya no está disponible. Puedes comprar una clase suelta y elegir otro horario.",
+        "rates_selected_class_teacher": "Con {teacher}",
+        "rates_suelta_btn": "Comprar clase",
+        "rates_pack4_title": "Pack 4 clases",
+        "rates_pack6_title": "Pack 6 clases",
+        "rates_pack10_title": "Pack 10 clases",
+        "rates_bono_inicial_title": "Bono Inicial",
+        "rates_bono_inicial_cat": "4 clases / 30 días",
+        "rates_bono_inicial_feat1": "4 clases regulares en 30 días (para gastar a tu ritmo)",
+        "rates_bono_inicial_feat2": "Válido para clases regulares de yoga",
+        "rates_bono_inicial_feat3": "Válido 30 días desde la compra",
+        "rates_bono_inicial_btn": "Comprar bono",
+        "rates_bono_mensual_title": "Bono Mensual",
+        "rates_bono_mensual_cat": "8 clases / 30 días",
+        "rates_bono_mensual_feat1": "8 clases regulares en 30 días (para gastar a tu ritmo)",
+        "rates_bono_mensual_feat2": "Válido para clases regulares de yoga",
+        "rates_bono_mensual_feat3": "Válido 30 días desde la compra",
+        "rates_bono_mensual_btn": "Comprar bono",
+        "rates_pack_cat": "Bono flexible",
+        "rates_pack_validity": "60 días desde la compra",
+        "rates_pack_regular": "Válido para clases no especiales",
+        "rates_pack_profile": "Saldo y caducidad visibles en tu perfil",
+        "rates_pack_online": "Acceso incluido a Clases Online",
+        "rates_pack_btn": "Comprar pack",
+        "rates_mensual_badge": "★ Libertad total",
+        "rates_mensual_title": "Bono Ilimitado",
+        "rates_mensual_cat": "CLASES ILIMITADAS / 30 DÍAS",
+        "rates_mensual_feat1": "Todas las clases regulares que quieras en 30 días",
+        "rates_mensual_feat2": "1 clase especial durante tus 30 días",
+        "rates_mensual_feat3": "1 invitado gratis durante tus 30 días",
+        "rates_mensual_feat4": "30% en la primera consulta de nutrición o psicología",
+        "rates_mensual_btn": "Comprar bono",
+        "rates_per_month": "/30 días",
+        "rates_psy_title": "Psicología",
+        "rates_psy_cat": "Bienestar y salud mental con Miriam",
+        "rates_psy_sub": "Sesiones individuales, grupos y talleres",
+        "rates_psy_desc": "Sesiones individuales (75 € 1ª / 65 € sig.), Terapia de pareja (120 € 1ª / 100 € sig.) y Sesiones grupales (Grupo de Autoayuda y Grupo Terapéutico: 30 € / sesión de 2 h).",
+        "rates_psy_sub1": "Acompañamiento psicoterapéutico",
+        "rates_psy_desc1": "Primera sesión: 75 € · Siguientes: 65 €",
+        "rates_psy_sub2": "Terapia de pareja (2 personas)",
+        "rates_psy_desc2": "Primera sesión: 120 € · Siguientes: 100 €",
+        "rates_psy_dur": "50 min",
+        "rates_psy_buy_btn_75": "Comprar 1ª sesión (75 €)",
+        "rates_psy_buy_btn_65": "Comprar sesión sucesiva (65 €)",
+        "rates_psy_buy_btn_120": "Comprar 1ª sesión pareja (120 €)",
+        "rates_psy_buy_btn_100": "Comprar sesión pareja sucesiva (100 €)",
+        "rates_psy_group_autoayuda_title": "🌱 Grupo de Autoayuda",
+        "rates_psy_group_autoayuda_desc": "Martes 11:30 h (27 oct y 3 nov) · 2 sesiones/mes · 2 h",
+        "rates_psy_group_autoayuda_focus": "Espacio centrado en una temática concreta con un objetivo compartido.",
+        "rates_psy_group_autoayuda_badge": "30 € · 2 h",
+        "rates_psy_group_autoayuda_buy": "Comprar sesión Autoayuda (30 €)",
+        "rates_psy_group_terapeutico_title": "🫂 Grupo Terapéutico",
+        "rates_psy_group_terapeutico_desc": "Miércoles 11:30 h (28 oct y 4 nov) · 2 sesiones/mes · 2 h",
+        "rates_psy_group_terapeutico_focus": "Grupo cerrado y continuado para abordar diversos temas con confianza y vínculo.",
+        "rates_psy_group_terapeutico_badge": "30 € · 2 h",
+        "rates_psy_group_terapeutico_buy": "Comprar sesión Terapéutica (30 €)",
+        "rates_psy_contact_recep": "Sesiones con Miriam",
+        "rates_psy_popup_info": "Acompañamiento psicoterapéutico: 1ª sesión 75 €, siguientes 65 € (50 min).\nTerapia de pareja: 1ª sesión 120 €, siguientes 100 € (50 min).\nGrupo de Autoayuda: martes 11:30 h (6 y 20 oct, 2 h) 30 €/sesión.\nGrupo Terapéutico: miércoles 11:30 h (7 y 21 oct, 2 h) 30 €/sesión.",
+        "rates_ayur_title": "Ayurveda",
+        "rates_ayur_cat": "Equilibrio y bienestar integral con Silvia",
+        "rates_ayur_desc1": "Historia clínica ayurvédica, análisis de doshas, recomendaciones de alimentación, rutinas y estilo de vida. Fitoterapia si procede.",
+        "rates_ayur_desc2": "Evaluamos tus progresos y adaptamos las pautas ayurvédicas para consolidar tu equilibrio a largo plazo.",
+        "rates_ayur_buy_btn_80": "Comprar 1ª consulta (80 €)",
+        "rates_ayur_buy_btn_60": "Comprar seguimiento (60 €)",
+        "rates_ayur_contact_recep": "Sesiones con Silvia",
+        "rates_pni_title": "Salud e Inmune",
+        "rates_pni_cat": "PNI y salud integral con Isabel",
+        "rates_pni_sub1": "Primera consulta PNI",
+        "rates_pni_sub2": "Consulta de seguimiento PNI",
+        "rates_pni_buy_btn_80": "Comprar 1ª consulta (80 €)",
+        "rates_pni_buy_btn_60": "Comprar seguimiento (60 €)",
+        "rates_pni_contact_recep": "Consultas con Isabel",
+        "rates_talleres_title": "Clases especiales / Talleres",
+        "rates_talleres_cat": "Calendario independiente",
+        "rates_talleres_desc": "Experiencias puntuales separadas de las clases regulares. El Bono Ilimitado incluye una clase especial por cada periodo de 30 días comprado.",
+        "rates_talleres_contact_recep": "1 clase especial al mes con el Bono Ilimitado",
+        "rates_talleres_btn": "Ver próximas fechas",
+        "rates_welcome_badge": "★ 100% Gratuito",
+        "rates_welcome_audience": "Nuevos alumnos",
+        "rates_welcome_title": "Bono de Bienvenida",
+        "rates_welcome_price_note": "sin cuota de alta",
+        "rates_welcome_description": "Crea tu cuenta gratuita en GEN Yoga y disfruta de tu primera clase de Yoga de regalo.",
+        "rates_welcome_yoga": "1 clase regular de Yoga gratuita para nuevos alumnos",
+        "rates_welcome_consultation": "1 clase regular de Yoga gratuita",
+        "rates_welcome_activation": "Canjea tu bono fácilmente desde tu cuenta",
+        "rates_welcome_create": "Crear Cuenta y Recibir Bono (0 €)",
+        "rates_welcome_view_classes": "Ver clases disponibles →",
+        "rates_intro_badge": "✨ Edición Especial",
+        "rates_intro_eyebrow": "Conoce a nuestros maestros · Fechas limitadas",
+        "rates_intro_title": "Sesiones Introductorias",
+        "rates_intro_description": "Encuentros y clases introductorias gratuitas para conocer en persona a cada profesional del equipo:",
+        "rates_intro_angel_title": "Yoga con Ángel Javier",
+        "rates_intro_angel_desc": "Bases de la práctica, respiración consciente y alineación.",
+        "rates_intro_yanira_title": "Yoga con Yanira",
+        "rates_intro_yanira_desc": "Fluidez, movilidad articular y presencia en movimiento.",
+        "rates_intro_miriam_title": "Psicología con Miriam",
+        "rates_intro_miriam_desc": "Acercamiento al bienestar emocional y gestión del estrés.",
+        "rates_intro_silvia_title": "Yoga & Ayurveda con Silvia",
+        "rates_intro_silvia_desc": "Equilibrio de doshas, salud integrativa y autocuidado.",
+        "rates_intro_isabel_title": "PNI y Nutrición con Isabel",
+        "rates_intro_isabel_desc": "Salud metabólica, descanso y modulación inflamatoria.",
+        "rates_intro_view_all": "Ver todas las sesiones introductorias →",
+        "rates_companion_eyebrow": "Práctica compartida · cuatro modalidades",
+        "rates_companion_title": "Yoga en compañía",
+        "rates_companion_description": "Ven con quien tú elijas. Todos los bonos de esta sección sirven para las cuatro modalidades y, al crear tu cuenta, recibirás una clase gratuita de la modalidad que te corresponda según tu edad.",
+        "rates_companion_colleagues_title": "Yoga con colegas",
+        "rates_companion_colleagues_tagline": "Compartid energía, movimiento y un plan diferente.",
+        "rates_view_schedule": "Ver horarios →",
+        "rates_companion_partner_title": "Yoga con tu pareja",
+        "rates_companion_partner_tagline": "Respirad, conectad y regalad tiempo a la relación.",
+        "rates_companion_child_title": "Yoga con tu hijo",
+        "rates_companion_child_tagline": "Jugad, escuchad el cuerpo y cread recuerdos juntos.",
+        "rates_companion_grandmother_title": "Yoga con tu abuela",
+        "rates_companion_grandmother_tagline": "Moveos con calma y compartid bienestar entre generaciones.",
+        "nav_login_register": "Acceso / Registro",
+        "nav_login_short": "Iniciar Sesión",
+        "nav_register_short": "Regístrate Gratis",
+        "nav_perfil_subtitle": "Acceso, reservas y bonos",
+        "calendar_mode_consultations": "Consultas (Psicología / Nutrición)",
+        "calendar_week_nav": "Navegación por semanas",
+        "calendar_mode_filter": "Filtrar calendario",
+        "calendar_filter_teacher": "Filtrar por profesional",
+        "calendar_all_teachers": "Todos los profesionales",
+        "calendar_spot_free": "Hueco libre",
+        "calendar_spot_occupied": "Ocupado",
+        "calendar_book_consultation": "Reservar consulta",
+        "calendar_loading_consultations": "Cargando consultas disponibles...",
+
+        "teachers_title": "Nuestros Profesionales",
+        "teachers_subtitle": "Un equipo dedicado a guiar tu camino de bienestar integral",
+        "teachers_read_more": "Saber más",
+        "teachers_read_less": "Saber menos",
+        "teachers_hero_our": "Nuestros",
+        "teachers_hero_teachers": "Maestros",
+        "teachers_scroll_meet": "Conócelos",
+        "teachers_no_category": "No hay profesores en esta categoría.",
+        "teachers_fallback_spec": "Profesor de GEN Yoga",
+        "teachers_view_card": "Ver ficha de",
+        "teachers_upcoming_classes": "Próximas clases",
+        "teachers_class_links_label": "Próximas clases de",
+        "teachers_view_next_class": "Ver la próxima clase de",
+        "teachers_aria_home": "Volver a la página de inicio",
+        "teachers_aria_list": "Listado de maestros",
+        "teachers_aria_filter": "Filtrar maestros por servicio",
+        "teachers_modal_close": "Cerrar ficha del maestro",
+
+        // profile.html (Client Profile & Login)
+        "profile_slogan": "Tu espacio para el bienestar integral, la salud física y la paz mental.",
+        "profile_categories": "Clases de Yoga • Consultas de Psicología y Nutrición • Talleres",
+        "auth_welcome": "Bienvenido",
+        "auth_login_subtitle": "Accede a tu cuenta",
+        "auth_create_subtitle": "Únete a la comunidad",
+        "auth_back_login": "← Volver a Iniciar Sesión",
+        "profile_title": "Área de Clientes",
+        "profile_desc": "Gestiona tus clases, consultas y bienestar",
+        "profile_btn_logout": "Cerrar Sesión",
+        "login_card_title": "Iniciar Sesión",
+        "login_email_label": "Email o Teléfono Móvil",
+        "login_identifier_placeholder": "tu@email.com o 612345678",
+        "login_password_label": "Contraseña",
+        "login_btn_submit": "Inicio sesión &rarr;",
+        "login_no_account": "¿Aún no tienes cuenta?",
+        "login_btn_register": "Regístrate gratis aquí",
+        "login_loading": "Entrando...",
+        "login_error_title": "Ups...",
+        "login_error_invalid": "Credenciales incorrectas. Comprueba tu email o teléfono y contraseña.",
+        "login_error_retry": "Reintentar",
+        "login_error_forgot": "¿Olvidaste tu contraseña?",
+        "register_card_title": "Crear Cuenta",
+        "register_method_label": "Registrarse con",
+        "register_method_email": "Email",
+        "register_method_phone": "Teléfono Móvil",
+        "register_name_label": "Nombre",
+        "register_lastname_label": "Apellidos",
+        "register_email_label": "Email",
+        "register_phone_label": "Teléfono Móvil (9 dígitos)",
+        "register_phone_placeholder": "Ej: 612345678",
+        "register_phone_hint": "Introduce los 9 dígitos de tu móvil. Lo usaremos para identificarte y enviarte notificaciones.",
+        "register_phone_invalid": "El teléfono móvil debe tener exactamente 9 dígitos numéricos.",
+        "register_birth_label": "Fecha de nacimiento",
+        "register_birth_hint": "Lo usamos de forma privada para asignarte tu opción de bienvenida.",
+        "register_password_label": "Contraseña (mín. 8 caracteres)",
+        "register_confirm_password_label": "Repetir Contraseña",
+        "register_password_mismatch_title": "Las contraseñas no coinciden",
+        "register_password_mismatch_text": "Verifica que ambas contraseñas escritas sean exactamente iguales.",
+        "register_btn_submit": "Registrarse &rarr;",
+        "register_has_account": "¿Ya tienes una cuenta?",
+        "register_btn_login": "Inicia sesión aquí",
+        "register_welcome_bonus_title": "Bono de Bienvenida Automático",
+        "register_welcome_bonus_headline": "¡Tu 1ª clase de Yoga es 100% GRATIS (0 €)!",
+        "register_welcome_bonus_desc": "Incluye 1 clase regular de yoga gratis + 1 valoración de Psicología/PNI al registrarte. ¡Apúntate ahora!",
+        "recover_step1_help": "Introduce el correo electrónico o el teléfono móvil con el que creaste tu cuenta originalmente.",
+        "recover_identifier_label": "Email o Teléfono Móvil",
+        "recover_code_sent": "Código enviado",
+        "recover_code_help": "Revisa tu correo e introduce el código",
+        "recover_code_label": "Código de 6 dígitos",
+        "recover_new_password_label": "Nueva Contraseña",
+        "recover_confirm_password_label": "Repetir Nueva Contraseña",
+        "recover_new_password_placeholder": "Mínimo 8 caracteres",
+        "recover_confirm_password_placeholder": "Repite la contraseña",
+        "profile_edit_phone_label": "Teléfono Móvil",
+        "profile_tab_inicio": "INICIO",
+        "profile_tab_horarios": "CLASES",
+        "profile_tab_specials": "EVENTOS",
+        "profile_specials_badge": "Experiencias únicas",
+        "profile_specials_title": "Eventos: Clases Especiales y Talleres",
+        "profile_specials_desc": "Actividades independientes del horario habitual. Las Clases Especiales se reservan con el Bono de Clase Especial (incluido 1 gratis con Bono Ilimitado o 20 €) y los Talleres mediante plaza individual.",
+        "profile_specials_unlimited": "VER BONO ILIMITADO",
+        "profile_specials_empty": "No hay eventos programados todavía.",
+        "profile_specials_empty_desc": "Cuando publiquemos un nuevo evento aparecerá aquí.",
+        "profile_tab_psicologia": "CONSULTAS",
+        "profile_tab_nutricion": "NUTRICIÓN",
+        "profile_tab_profesores": "MAESTROS",
+        "profile_tab_configuracion": "Configuración",
+        "profile_tab_asistencias": "Asistencias",
+        "profile_btn_edit_profile": "Editar perfil",
+        "profile_saldos_label": "Mis saldos",
+        "profile_saldos_heading": "Mis Bonos y Saldos",
+        "profile_saldos_subheading": "Consulta tus packs activos, meses ilimitados comprados y bonos gratuitos disponibles.",
+        "profile_btn_guide_bonos": "¿Cómo funcionan?",
+        "profile_saldos_info_title": "Tus Bonos y Saldos Disponibles",
+        "profile_saldos_info_intro": "En GEN Yoga dispones de diferentes tipos de saldo para tus prácticas y servicios:",
+        "profile_saldos_info_packs_title": "Packs de Clases (4 o 10 clases)",
+        "profile_saldos_info_packs_desc": "Saldo de clases sueltas o packs. Cada crédito te permite reservar 1 sesión regular de Yoga. Caducan a los 60 días naturales desde la compra. Se consumen primero los más próximos a caducar.",
+        "profile_saldos_info_unlimited_title": "Bono Ilimitado (90 € / 30 días)",
+        "profile_saldos_info_unlimited_desc": "Acceso ilimitado a todas las clases regulares de Yoga durante los 30 días siguientes a la compra. Incluye además 1 Bono de Clase Especial gratuito y 1 Invitado Gratuito durante ese periodo de 30 días.",
+        "profile_saldos_info_free_class_title": "Bono de Bienvenida (0 €)",
+        "profile_saldos_info_free_class_desc": "Crédito promocional de bienvenida para reservar y disfrutar de tu primera sesión de Yoga sin coste alguno.",
+        "profile_saldos_info_companion_title": "Bono Yoga en Compañía (0 €)",
+        "profile_saldos_info_companion_desc": "Crédito especial para reservar sesiones de Yoga en Compañía (Colegas, Pareja, Madre e Hija, Abuela y Nieta) para 2 personas a coste 0 €.",
+        "profile_saldos_info_free_consultation_title": "Consultas Gratuitas de Bienvenida (0 €)",
+        "profile_saldos_info_free_consultation_desc": "Sesión de valoración inicial gratuita con nuestros especialistas (Psicología, Psiconeuroinmunología PNI o Nutrición/Ayurveda) para orientarte.",
+        "profile_saldos_info_btn_rates": "Ver Todas las Tarifas",
+        "profile_saldos_info_btn_close": "Entendido",
+        "profile_tab_my_calendar": "Mi calendario",
+        "profile_tab_students_per_class": "Alumnos por clase",
+        "common_yoga": "Yoga",
+        "common_classes": "Clases",
+        "common_class": "Clase",
+        "common_psychology": "Psicología",
+        "common_nutrition": "Nutrición",
+        "common_workshops": "Talleres",
+        "common_teacher": "Profesor",
+        "common_instructor": "Instructor",
+        "common_professional": "Profesional",
+        "common_appointment": "Cita",
+        "common_consultation": "Consulta",
+        "common_consultations": "Consultas",
+        "common_single_class": "Clase suelta",
+        "common_single_classes": "Clases sueltas",
+        "common_monthly_plan": "Bono Ilimitado",
+        "common_monthly_plan_active": "Bono Ilimitado Activo",
+        "common_monthly_plan_inactive": "Bono Ilimitado Inactivo",
+        "common_inactive": "Inactivo",
+        "profile_loading_classes": "Cargando clases...",
+        "profile_loading_consultations": "Cargando consultas...",
+        "profile_loading_nutrition": "Cargando consultas de nutrición...",
+        "profile_classes_bookings_calendar": "Calendario de Clases y Reservas",
+        "profile_general_calendar": "Calendario General",
+        "profile_view_all_bookings": "Ver todas las reservas",
+        "profile_upcoming_title": "Mis Próximas Citas y Clases",
+        "profile_no_bookings_title": "No tienes reservas",
+        "profile_no_bookings_desc": "Navega por las pestañas de Clases y Consultas para programar tus reservas.",
+        "profile_no_bookings_date_title": "Sin reservas en esta fecha",
+        "profile_no_bookings_date_desc": "No tienes ninguna clase o consulta reservada para el día seleccionado.",
+        "profile_active_one": "activa",
+        "profile_active_plural": "activas",
+        "profile_legend_my_bookings": "Tus reservas",
+        "profile_class_days": "Días con clases",
+        "profile_consultation_days_psychology": "Días de consulta (Psicología):",
+        "profile_filter_isabel_pni": "Isabel (PNI)",
+        "profile_filter_miriam_psychology": "Miriam (Psicología)",
+        "profile_filter_groups_miriam": "Grupos (Miriam)",
+        "profile_settings_title": "Ajustes de Perfil",
+        "profile_first_name": "Nombre",
+        "profile_last_name": "Apellidos",
+        "profile_mobile_phone_9": "Teléfono Móvil (9 dígitos)",
+        "profile_phone_placeholder": "Ej: 612 345 678",
+        "profile_birth_date": "Fecha de Nacimiento",
+        "profile_danger_zone": "Zona de Peligro",
+        "profile_delete_account_permanently": "Eliminar Cuenta Permanentemente",
+        "profile_save": "Guardar",
+        "profile_cancel_button": "Cancelar",
+        "profile_name_required": "El nombre es obligatorio",
+        "profile_phone_9_digits": "El teléfono móvil debe tener exactamente 9 dígitos numéricos.",
+        "profile_saving_profile": "Guardando perfil...",
+        "profile_save_failed": "No se pudo guardar",
+        "profile_save_failed_desc": "Revisa los datos e inténtalo de nuevo.",
+        "profile_updated": "Perfil actualizado",
+        "profile_all_count": "Todas",
+        "profile_group_short": "Grupo",
+        "profile_group_session": "Sesión Grupal",
+        "profile_places_free": "plazas libres",
+        "profile_consultation_individual": "Consulta Individual",
+        "profile_individual_short": "Individual",
+        "profile_consultation_double": "Consulta Doble",
+        "profile_consultation_double_title": "Consulta Doble vinculada (ambos turnos se reservan simultáneamente)",
+        "profile_consultation_double_title_short": "Consulta Doble vinculada",
+        "profile_professional_label": "Profesional:",
+        "profile_notes_label": "Notas:",
+        "profile_view_classes_btn": "Ver Clases",
+        "profile_view_consultations_btn": "Ver Consultas",
+        "profile_footer_tagline": "Un espacio dedicado al bienestar integral, la salud física y la paz mental. <br> Cuidamos de ti desde el interior.",
+        "profile_footer_rights": "© 2026 GEN Yoga • Todos los derechos reservados. • ",
+        "profile_footer_privacy": "Política de Privacidad",
+        "profile_available_short": "disp.",
+        "profile_balance_classes": "Clases",
+        "profile_balance_special": "Clase especial",
+        "profile_balance_workshop": "Taller",
+        "profile_balance_groups": "Grupos",
+        "profile_balance_unlimited": "Ilimitado",
+        "profile_balance_no_month": "Sin mes",
+        "profile_balance_next": "Próx:",
+        "profile_balance_credit": "Crédito",
+        "profile_balance_welcome": "Bienvenida",
+        "profile_packs_heading": "Tus packs de clases",
+        "profile_class_credit_one": "clase vigente",
+        "profile_class_credit_plural": "clases vigentes",
+        "profile_packs_tap_hint": "Pulsa para ver cada bono y su caducidad",
+        "profile_packs_consume_order": "Al reservar se consume siempre el bono que caduca antes, para conservar los más nuevos.",
+        "profile_extra_prefix": "Además:",
+        "profile_extra_suffix": "adicionales asignadas.",
+        "profile_no_active_packs": "No tienes bonos de clases activos.",
+        "profile_manage_billing_stripe": "Ver facturación en Stripe",
+        "profile_change_card_cta": "Cambiar tarjeta de pago",
+        "profile_change_card_loading": "Abriendo cambio de tarjeta seguro...",
+        "profile_change_card_done_title": "¡Tarjeta actualizada!",
+        "profile_change_card_done_text": "Tu nueva tarjeta ya está guardada en Stripe y se usará automáticamente en tus próximas renovaciones.",
+        "profile_change_card_error_title": "No se pudo abrir el cambio de tarjeta",
+        "profile_subscription_renewal_heading": "Renovación automática (Stripe)",
+        "profile_subscription_cancelled_until": "Renovación cancelada: mantienes tu acceso hasta el {date}. No se hará ningún cargo más.",
+        "profile_subscription_reactivate_btn": "Reactivar la renovación",
+        "profile_subscription_active_desc": "Tu suscripción se renueva automáticamente cada mes en Stripe. Al cancelar, mantendrás el acceso hasta el final del periodo ya pagado ({date}) y no se hará ningún cargo más.",
+        "profile_subscription_cancel_btn": "Cancelar la renovación automática",
+        "profile_subscription_check_btn": "Comprobar si tengo una suscripción en Stripe",
+        "profile_subscription_section": "Suscripción y renovación",
+        "profile_subscription_none_short": "No tienes ninguna suscripción recurrente activa. Tus bonos son de pago único: al caducar no se cobra nada automáticamente.",
+        "profile_subscription_active_short": "Tienes una suscripción que se renueva automáticamente en Stripe ({date}). Puedes cancelarla cuando quieras.",
+        "profile_subscription_cancelled_short": "Renovación cancelada. Mantienes el acceso hasta el {date} y no se hará ningún cargo más.",
+        "profile_subscription_cancel_cta": "Cancelar la suscripción",
+        "profile_subscription_reactivate_cta": "Reactivar la suscripción",
+        "profile_subscription_check_cta": "Comprobar mi suscripción en Stripe",
+        "profile_subscription_onetime_desc": "Este bono es de pago único: está pagado hasta el {date} y al caducar no se hará ningún cargo automático en Stripe. Si tuvieras una suscripción recurrente antigua, puedes cancelarla desde aquí.",
+        "profile_sub_cancel_confirm_title": "¿Cancelar la renovación automática?",
+        "profile_sub_cancel_confirm_text": "Se cancelará en Stripe la renovación automática de tu suscripción. No pierdes ningún día: mantendrás el acceso hasta el final del periodo ya pagado y después no se hará ningún cargo más. Tus bonos de compra única no se ven afectados.",
+        "profile_sub_reactivate_confirm_title": "¿Reactivar la renovación automática?",
+        "profile_sub_reactivate_confirm_text": "Tu suscripción volverá a renovarse automáticamente cada mes en Stripe mientras no la canceles. El próximo cargo se hará al final del periodo actual.",
+        "profile_sub_cancel_done_title": "Renovación cancelada",
+        "profile_sub_cancel_done_text": "Stripe ya no renovará tu suscripción. Mantienes el acceso hasta el {date}.",
+        "profile_sub_cancel_done_nodate": "Stripe ya no renovará tu suscripción. No se hará ningún cargo más.",
+        "profile_sub_reactivate_done_title": "Renovación reactivada",
+        "profile_sub_reactivate_done_text": "Tu suscripción se renovará automáticamente cada mes en Stripe. Puedes cancelarla cuando quieras desde tu perfil.",
+        "profile_sub_none_title": "Sin cargos automáticos",
+        "profile_sub_none_text": "No tienes ninguna suscripción recurrente activa en Stripe. Tu bono actual es de pago único: ya está pagado y al caducar no se hará ningún cargo. No hay nada que cancelar.",
+        "profile_sub_error_title": "No se pudo gestionar la renovación",
+        "profile_sub_unavailable_text": "La cancelación automática aún no está disponible. Escríbenos y la cancelamos por ti en Stripe, o consulta «Ver facturación en Stripe».",
+        "profile_sub_loading": "Gestionando tu renovación en Stripe…",
+        "profile_auto_renew_heading": "Renovación automática de bonos",
+        "profile_auto_renew_desc_on": "Tus bonos pueden renovarse automáticamente. Si prefieres pagar cada bono manualmente, desactívalo: ningún bono tuyo se renovará solo, ni ahora ni en compras futuras.",
+        "profile_auto_renew_desc_off": "Tienes la autorrenovación desactivada: ningún bono tuyo se renovará solo, ni el actual ni los que compres en el futuro. Puedes reactivarla cuando quieras.",
+        "profile_auto_renew_disable_btn": "Desactivar la autorrenovación",
+        "profile_auto_renew_enable_btn": "Activar la autorrenovación",
+        "profile_auto_renew_confirm_disable_title": "¿Desactivar la autorrenovación de bonos?",
+        "profile_auto_renew_confirm_disable_text": "Ningún bono tuyo se renovará automáticamente, ni el actual ni los que compres en el futuro. Si tienes una suscripción recurrente en Stripe, se cancelará al final del periodo ya pagado y conservarás el acceso hasta entonces.",
+        "profile_auto_renew_confirm_enable_title": "¿Activar la autorrenovación de bonos?",
+        "profile_auto_renew_confirm_enable_text": "Tus bonos podrán renovarse automáticamente. Esta preferencia se aplicará a todos tus bonos, actuales y futuros.",
+        "profile_auto_renew_done_title": "Preferencia actualizada",
+        "profile_auto_renew_done_on": "La autorrenovación de tus bonos queda activada para todos tus bonos, actuales y futuros.",
+        "profile_auto_renew_done_off": "La autorrenovación de tus bonos queda desactivada: ningún bono tuyo se renovará solo.",
+        "profile_bono_aviso_titulo": "Ya tienes un bono activo",
+        "profile_bono_aviso_hasta": "activo hasta el {date}",
+        "profile_bono_aviso_activo": "activo",
+        "profile_bono_aviso_renueva": "Tu bono se renueva automáticamente el {date}.",
+        "profile_bono_aviso_renovacion_cancelada": "Renovación automática cancelada: mantienes el acceso hasta el {date}.",
+        "profile_bono_aviso_clases": "Además tienes {count} clases disponibles en tus bonos.",
+        "profile_bono_aviso_no_bloquea": "Puedes comprar otro bono si lo deseas; el aviso es solo informativo.",
+        "profile_bono_aviso_desactivar_renovacion": "Si tu renovación automática se solapa con este bono, la desactivaremos para no cobrarte dos veces. Mantendrás el acceso hasta la fecha ya pagada.",
+        "profile_bono_agotado_titulo": "Has agotado tu {plan}",
+        "profile_bono_agotado_texto": "Ya has usado tus {count} clases de este bono. Si quieres seguir practicando, puedes comprar otro bono cuando quieras.",
+        "profile_bono_agotado_comprar": "Comprar otro bono",
+        "profile_bono_agotado_luego": "Más tarde",
+        "profile_pack_single": "Clase suelta",
+        "profile_pack_4": "Pack de 4",
+        "profile_pack_6": "Pack de 6",
+        "profile_pack_10": "Pack de 10",
+        "profile_pack_center": "Bono del centro",
+        "profile_pack_default_label": "Bono de clases",
+        "profile_pack_expires": "Caduca el",
+        "profile_pack_bought": "Comprado el",
+        "profile_pack_used_of": "usadas de",
+        "profile_pack_used_aria": "Clases utilizadas",
+        "profile_pack_available": "disponibles",
+        "profile_pack_consumes_first": "· se consume antes",
+        "profile_bonus_count_one": "1 bono",
+        "profile_bonus_count_plural": "bonos",
+        "profile_expiry_nearest": " · el más próximo caduca el ",
+        "profile_days_one": "día",
+        "profile_days_plural": "días",
+        "profile_special_badge": "Bono de Clase Especial",
+        "profile_special_available_month": "disp. este mes",
+        "profile_special_desc": "Para reservar Clases Especiales. 1 gratis/mes con Bono Ilimitado o compra bonos por 20 €.",
+        "profile_special_none": "Sin bonos especiales este mes.",
+        "profile_buy_special": "Comprar Especial (20 €)",
+        "profile_bono_inicial_badge": "Bono Inicial · 4 clases / 30 días",
+        "profile_bono_inicial_price": "40 € / 30 días",
+        "profile_bono_inicial_desc": "4 clases regulares durante los 30 días siguientes a la compra para gastar a tu ritmo.",
+        "profile_buy_bono_inicial": "Comprar Bono Inicial (40 €)",
+        "profile_balance_bono_inicial": "Bono Inicial",
+        "profile_bono_inicial_status_active": "Activo ahora",
+        "profile_bono_inicial_status_future": "Comprado · próximo",
+        "profile_bono_inicial_status_ended": "Finalizado",
+        "profile_bono_inicial_status_exhausted": "Agotado",
+        "profile_bono_mensual_status_exhausted": "Agotado",
+        "profile_bono_status_exhausted_hint": "Has gastado todas las clases de este bono. Renuévalo para seguir reservando.",
+        "profile_bono_renew_button": "Renovar bono",
+        "profile_bono_card_title_exhausted": "{plan} agotado: {month} · Clic para ver desglose y renovar",
+        "profile_bono_inicial_benefit_classes": "4 clases regulares en 30 días",
+        "profile_bono_inicial_none": "Aún no has contratado ningún Bono Inicial.",
+        "profile_sign_in_bono_inicial": "Debes iniciar sesión para adquirir el Bono Inicial.",
+        "profile_choose_bono_inicial_month": "Bono Inicial (40 €)",
+        "profile_bono_inicial_one_time": "Es un pago único de",
+        "profile_bono_inicial_month_range": "El bono se activa inmediatamente tras la compra y es válido durante 30 días naturales.",
+        "profile_bono_inicial_month_aria": "Periodo de 30 días del Bono Inicial",
+        "profile_bono_inicial_includes": "Incluye 4 clases regulares durante esos 30 días para gastar como quieras.",
+        "profile_bono_mensual_badge": "Bono Mensual · 8 clases / 30 días",
+        "profile_bono_mensual_price": "65 € / 30 días",
+        "profile_bono_mensual_desc": "8 clases regulares durante los 30 días siguientes a la compra para gastar a tu ritmo.",
+        "profile_buy_bono_mensual": "Comprar Bono Mensual (65 €)",
+        "profile_balance_bono_mensual": "Bono Mensual",
+        "profile_bono_mensual_status_active": "Activo ahora",
+        "profile_bono_mensual_status_future": "Comprado · próximo",
+        "profile_bono_mensual_status_ended": "Finalizado",
+        "profile_bono_mensual_benefit_classes": "8 clases regulares en 30 días",
+        "profile_bono_mensual_none": "Aún no has contratado ningún Bono Mensual.",
+        "profile_sign_in_bono_mensual": "Debes iniciar sesión para adquirir el Bono Mensual.",
+        "profile_choose_bono_mensual_month": "Bono Mensual (65 €)",
+        "profile_bono_mensual_one_time": "Es un pago único de",
+        "profile_bono_mensual_month_range": "El bono se activa inmediatamente tras la compra y es válido durante 30 días naturales.",
+        "profile_bono_mensual_month_aria": "Periodo de 30 días del Bono Mensual",
+        "profile_bono_mensual_includes": "Incluye 8 clases regulares durante esos 30 días para gastar como quieras.",
+        "profile_bono_recurring": "Bono de 30 días",
+        "profile_no_month": "Sin periodo",
+        "profile_choose_recurring_aria": "Elegir modalidad de Bono (Inicial, Mensual o Ilimitado)",
+        "profile_choose_recurring_title": "Modalidades de Bono",
+        "profile_choose_recurring_hint": "Elige tu modalidad para disfrutar durante los 30 días siguientes a la compra:",
+        "profile_have_monthly_bono": "Ya tienes un bono contratado",
+        "profile_view_my_weeks": "Ver mis clases",
+        "profile_bono_inicial_short_desc": "4 clases regulares para gastar en 30 días",
+        "profile_bono_mensual_short_desc": "8 clases regulares para gastar en 30 días",
+        "profile_bono_ilimitado_short_desc": "Clases ilimitadas + 1 especial + 1 invitado durante 30 días",
+        "profile_per_month_short": "/mes",
+        "profile_month_day_left": "queda 1 día",
+        "profile_month_days_left": "quedan {days} días",
+        "profile_week_breakdown": "Desglose de Semanas",
+        "profile_weeks_available_title": "Semanas con Clases Disponibles",
+        "profile_weeks_used_title": "Clases Reservadas / Semanas Gastadas",
+        "profile_week_label": "Semana",
+        "profile_unlimited_access": "Acceso Ilimitado",
+        "profile_week_quota_one": "{remaining} de {max} clase libre",
+        "profile_week_quota_other": "{remaining} de {max} clases libres",
+        "profile_book_button": "Reservar",
+        "profile_book_class_calendar_title": "Reservar clase en el calendario",
+        "profile_week_full_badge": "Semana Gastada (Cupo Completo)",
+        "profile_week_booked_badge_one": "{used} reservada · {remaining} disp.",
+        "profile_week_booked_badge_other": "{used} reservadas · {remaining} disp.",
+        "profile_all_weeks_used": "Has consumido las clases de todas las semanas de este mes.",
+        "profile_no_bookings_month": "Aún no has reservado clases en este mes. ¡Todas tus semanas están disponibles!",
+        "profile_weeks_free_one": "{count} semana libre",
+        "profile_weeks_free_other": "{count} semanas libres",
+        "profile_classes_booked_one": "{count} clase reservada",
+        "profile_classes_booked_other": "{count} clases reservadas",
+        "profile_go_calendar_and_book": "Ir al Calendario y Reservar",
+        "profile_close_button": "Cerrar",
+        "profile_active_status": "Activo",
+        "profile_upcoming_status": "Próximo",
+        "profile_ends_on": "Termina el {date}",
+        "profile_view_weeks": "Ver semanas",
+        "profile_change_month_short": "Cambiar mes",
+        "profile_this_week": "Esta semana del mes",
+        "profile_with_teacher": "con",
+        "profile_at_time": "a las",
+        "profile_default_yoga_class": "Clase de Yoga",
+        "profile_monthly_classes_week_desc": "8 clases regulares durante tus 30 días",
+        "profile_initial_classes_week_desc": "4 clases regulares durante tus 30 días",
+        "profile_month_error": "¿Error de mes?",
+        "profile_change_to_other_month": "Cambiar a otro mes",
+        "profile_change_month_title": "Cambiar mes del bono",
+        "profile_change_month_bono_unlimited": "Bono Ilimitado (90 €)",
+        "profile_change_month_bono_mensual": "Bono Mensual (65 €)",
+        "profile_change_month_bono_inicial": "Bono Inicial (40 €)",
+        "profile_bono_started_title": "Bono ya iniciado",
+        "profile_bono_started_text_one": "Ya has utilizado {count} clase en {month} con este bono. Al haber consumido clases, no es posible cambiarlo a otro mes.",
+        "profile_bono_started_text_other": "Ya has utilizado {count} clases en {month} con este bono. Al haber consumido clases, no es posible cambiarlo a otro mes.",
+        "profile_no_months_available_title": "Sin meses disponibles",
+        "profile_no_months_available_text": "Ya dispones de este bono en todos los meses disponibles para cambio.",
+        "profile_change_month_no_classes": "No has consumido ninguna clase en {month}.",
+        "profile_change_month_select": "Selecciona el nuevo mes al que deseas trasladar tu {bono}:",
+        "profile_change_month_note": "Tu bono se trasladará al mes seleccionado de forma inmediata con todas sus ventajas intactas.",
+        "profile_confirm_change": "Confirmar cambio",
+        "profile_changing_month": "Cambiando mes...",
+        "profile_changing_month_text": "Actualizando tu bono al nuevo mes elegido.",
+        "profile_bono_month_changed_title": "Bono cambiado de mes",
+        "profile_bono_month_changed_text": "Tu bono ha sido trasladado a {month} con éxito.",
+        "profile_reason_label": "Motivo:",
+        "profile_error_title": "Error",
+        "profile_change_month_error": "No se pudo realizar el cambio de mes en este momento.",
+        "profile_month_not_available_title": "Mes no disponible",
+        "profile_month_not_available_text": "Una vez transcurrido el mes, ya no se pueden reservar bonos de meses anteriores.",
+        "profile_unlimited_month_covered_title": "Mes ya cubierto con Bono Ilimitado",
+        "profile_unlimited_month_covered_text": "Ya dispones del Bono Ilimitado (90 €) para {month}, el cual te otorga clases regulares ilimitadas.",
+        "profile_add_extra_bono_unlimited_title": "¿Mejorar a Bono Ilimitado?",
+        "profile_add_extra_bono_unlimited_warning": "Al adquirir el Bono Ilimitado (90 €) pasarás a tener clases regulares ilimitadas, 1 clase especial y 1 pase de invitado durante todo el periodo.",
+        "profile_add_extra_bono_text": "Actualmente dispones de {bonos} para el mes de {month}.",
+        "profile_continue_to_payment_question": "¿Deseas continuar a la pasarela de pago seguro?",
+        "profile_yes_continue_payment": "Sí, continuar al pago",
+        "profile_already_unlimited_title": "Ya dispones de Bono Ilimitado",
+        "profile_already_unlimited_text": "Ya dispones del Bono Ilimitado (90 €) para {month}, el cual te otorga clases regulares ilimitadas. No necesitas bonos adicionales para este periodo.",
+        "profile_add_extra_bono_inicial_title": "¿Añadir Bono Inicial adicional?",
+        "profile_add_extra_bono_inicial_warning": "Al adquirir el Bono Inicial (40 €) sumarás 4 clases más a tu cupo de dicho periodo.",
+        "profile_add_extra_bono_mensual_title": "¿Añadir Bono Mensual adicional?",
+        "profile_add_extra_bono_mensual_warning": "Al adquirir el Bono Mensual (65 €) sumarás 8 clases más a tu cupo de dicho periodo.",
+        "profile_option_unlimited_already": "ya contratado (Bono Ilimitado)",
+        "profile_option_active_plans": "activo ({plans})",
+        "profile_option_unlimited_infinite": "ya tienes Bono Ilimitado (clases infinitas)",
+        "profile_option_already_plans": "ya dispones de {plans}",
+        "profile_months_all_covered_unlimited": "Ya dispones de Bono Ilimitado (90 €) para todos los meses disponibles para compra anticipada.",
+        "profile_flat_rate_monthly": "Modalidades de Bono",
+        "profile_recurring_bono_title": "Bonos de Yoga (30 días)",
+        "profile_recurring_bono_desc": "Disfruta de clases con total flexibilidad durante 30 días desde la compra. Elige la modalidad que mejor se adapte a tu ritmo:",
+        "profile_month_tab_initial": "Inicial",
+        "profile_month_tab_monthly": "Mensual",
+        "profile_month_tab_unlimited": "Ilimitado",
+        "profile_one_class_week_short": "4 cl / 30d",
+        "profile_two_classes_week_short": "8 cl / 30d",
+        "profile_all_included_short": "Todo inc.",
+        "profile_choose_bono_modal_cta": "Elegir modalidad de bono",
+        "profile_no_monthly_bonos": "No tienes bonos de 30 días contratados.",
+        "profile_no_active_packs": "No tienes packs de clases activos.",
+        "profile_welcome_bonus_no_expiry": "1 clase gratis · sin fecha de caducidad",
+        "profile_single_class_balance": "Saldo de Clases Sueltas",
+        "profile_single_class_balance_desc": "Clases individuales disponibles en tu cuenta",
+        "profile_view_bonos_expiry_title": "Ver cada uno de mis bonos y su fecha de caducidad",
+        "profile_special_classes_available_one": "{count} clase especial disponible",
+        "profile_special_classes_available_other": "{count} clases especiales disponibles",
+        "profile_buy_special_bono": "Comprar Bono Clase Especial",
+        "profile_view_book_workshops_title": "Ver y reservar talleres temáticos",
+        "profile_my_bonos_expiry_title": "Mis bonos y su caducidad",
+        "profile_balance_available_one": "{count} clase de saldo/pack disponible",
+        "profile_balance_available_other": "{count} clases de saldo/pack disponibles",
+        "profile_booking_priority_note": "Al reservar se prioriza siempre la modalidad mensual activa más alta, y los packs por orden de caducidad.",
+        "profile_monthly_unlimited_block": "1. Bonos de 30 días e Ilimitados",
+        "profile_priority_one": "Prioridad #1 en reservas",
+        "profile_packs_block": "2. Packs de Clases",
+        "profile_fefo_note": "Consumo por caducidad (FEFO)",
+        "profile_fefo_help": "Al reservar se usa siempre el bono que caduca antes, conservando los más nuevos.",
+        "profile_singles_block": "3. Clases Sueltas y Otros Bonos",
+        "profile_special_block": "4. Bono de Clase Especial",
+        "profile_no_special_bonos": "No tienes bonos de clase especial activos.",
+        "profile_bono_count_one": "{count} bono",
+        "profile_bono_count_other": "{count} bonos",
+        "profile_buy_more_bonos": "Comprar más bonos",
+        "profile_metal_gold_price": "Ilimitado · 90 €",
+        "profile_metal_silver_price": "Plata · 65 €",
+        "profile_metal_bronze_price": "Bronce · 40 €",
+        "profile_see_or_buy_other_bono": "Ver o contratar otra modalidad de bono (Inicial, Mensual o Ilimitado)",
+        "profile_unlimited_includes_short": "Clases regulares ilimitadas · Incluye 1 clase especial gratis y 1 invitado.",
+        "profile_active_bonos_count": "{count} bonos activos",
+        "profile_unlimited_rate_label": "Tarifa Ilimitada",
+        "profile_total_weekly_quota": "{total} clases/mes en total",
+        "profile_total_monthly_quota": "{total} clases en 30 días",
+        "profile_week_consumption": "Consumo este periodo: {used} / {total} clases (prioridad: primero Bono Mensual, luego Bono Inicial).",
+        "profile_month_consumption": "Consumo este periodo: {used} / {total} clases (prioridad: primero Bono Mensual, luego Bono Inicial).",
+        "profile_explanation_inicial": "Tu Bono Inicial (40 €) incluye 4 clases regulares durante tus 30 días de vigencia para gastar a tu ritmo, sin límite por semanas.",
+        "profile_explanation_mensual": "Tu Bono Mensual (65 €) incluye 8 clases regulares durante tus 30 días de vigencia para gastar a tu ritmo, sin límite por semanas.",
+        "profile_explanation_ilimitado": "Tu Bono Ilimitado (90 €) incluye clases regulares ilimitadas + 1 clase especial gratis y 1 invitado durante tus 30 días de vigencia.",
+        "profile_card_title_inicial": "Bono Inicial activo: {month} (4 cl / 30d) · Clic para ver desglose",
+        "profile_card_title_mensual": "Bono Mensual activo: {month} (8 cl / 30d) · Clic para ver desglose",
+        "profile_card_title_ilimitado": "Bono Ilimitado activo: {month} · Clic para ver desglose",
+        "profile_sign_in_week_breakdown": "Debes iniciar sesión para consultar el desglose de tu bono.",
+        "profile_purchase_processing_title": "Compra en proceso de consolidación",
+        "profile_purchase_processing_text": "El pago está confirmado, pero el pack aún no aparece en tu perfil. Recarga en unos segundos; conservaremos la clase pendiente.",
+        "profile_need_bono_pack_title": "Necesitas un bono o pack",
+        "profile_weekly_quota_reached_title": "Cupo de 30 días alcanzado",
+        "profile_monthly_quota_reached_title": "Cupo de 30 días alcanzado",
+        "profile_weekly_quota_combined_text": "Ya has reservado el cupo máximo combinado de {limit} clases permitido por tus bonos para este periodo de 30 días.<br><br>Para reservar clases adicionales, puedes adquirir una clase suelta (15 €) o un pack de clases.",
+        "profile_weekly_quota_single_text": "Ya has reservado el cupo máximo de {limit} clases de este periodo de 30 días permitido por tu {plan}.<br><br>Para reservar clases adicionales, puedes adquirir una clase suelta (15 €) o un pack de clases.",
+        "profile_plan_initial_week": "Bono Inicial (4 clases / 30 días)",
+        "profile_plan_monthly_week": "Bono Mensual (8 clases / 30 días)",
+        "profile_free_session_no_bono_text": "No dispones de un bono de clase gratuita activo ni de un pack de clases.<br><br>Elige una opción para poder confirmar tu plaza.",
+        "profile_no_classes_for_booking_text": "No tienes clases disponibles para esta reserva.<br><br>Elige una <strong>clase suelta</strong>, un pack de <strong>4 o 10 clases</strong> o un bono de 30 días para reservar este horario.",
+        "profile_view_rates_packs": "Ver tarifas y packs",
+        "profile_two_classes_week_long": "8 clases en 30 días",
+        "profile_one_class_week_long": "4 clases en 30 días",
+        "profile_combined_weekly_quota_detail": "Cupo de 30 días combinado: clase {used} de {total}.",
+        "profile_combined_plans_desc": "tus bonos ({limit} clases en 30 días combinadas)",
+        "profile_single_plan_desc": "tu {plan} ({limit} clases en 30 días)",
+        "profile_weekly_quota_completed_text": "Has completado el cupo de <b>{plan}</b>.<br><br>¿Deseas reservar esta clase adicional usando <b>1 crédito de tu pack de clases</b>?",
+        "profile_unlimited_badge": "Bono Ilimitado · 30 días",
+        "profile_unlimited_price": "90 € / 30 días",
+        "profile_unlimited_discount_available": "30% primera consulta disponible",
+        "profile_unlimited_discount_used": "Descuento de consulta utilizado",
+        "profile_buy_unlimited_month": "Comprar Bono Ilimitado (90 €)",
+        "profile_unlimited_status_active": "Activo ahora",
+        "profile_unlimited_status_future": "Comprado · próximo",
+        "profile_unlimited_status_ended": "Finalizado",
+        "profile_unlimited_previous": " · anterior",
+        "profile_period_from": "Del",
+        "profile_period_to": "al",
+        "profile_unlimited_progress": "del mes transcurrido",
+        "profile_unlimited_period_done": "Periodo natural completado",
+        "profile_unlimited_starts": "El tiempo comenzará el primer día del mes.",
+        "profile_unlimited_aria_progress": "Tiempo transcurrido del mes",
+        "profile_unlimited_benefit_classes": "Clases regulares ilimitadas",
+        "profile_unlimited_benefit_special_available": "Especial disponible",
+        "profile_unlimited_benefit_special_used": "Especial utilizada",
+        "profile_unlimited_benefit_guest_available": "Invitado disponible",
+        "profile_unlimited_benefit_guest_used": "Invitado utilizado",
+        "profile_unlimited_none": "Aún no has comprado ningún mes ilimitado.",
+        "profile_promos_heading": "Promociones y Ofertas",
+        "profile_welcome_bonus_title": "Bono de Bienvenida",
+        "profile_welcome_bonus_desc": "Disfruta de tu clase gratuita de bienvenida en cualquier horario regular.",
+        "profile_welcome_bonus_badge": "🎁 Bono Disponible",
+        "profile_welcome_bonus_item": "🧘 Bono Bienvenida (1 Clase Regular · 0 €)",
+        "profile_welcome_bonus_item_desc": "Válido para cualquier clase regular de yoga de la semana (excluye talleres y especiales).",
+        "profile_view_schedule_book": "Ver Horarios y Reservar",
+        "profile_consultations_groups_heading": "Consultas y Grupos",
+        "profile_consultations_sessions": "sesión",
+        "profile_consultations_sessions_plural": "sesiones",
+        "profile_consultations_available_list": "Sesiones disponibles en tu cuenta:",
+        "profile_consultations_psychology_line": "de Psicología / PNI",
+        "profile_consultations_nutrition_line": "de Nutrición / Ayurveda",
+        "profile_consultations_groups_line": "de Grupos (Autoayuda / Terapéutico)",
+        "profile_book_available_appointment": "Agendar Cita Disponible (0 €)",
+        "profile_schedule_title": "Reserva tu práctica",
+        "profile_schedule_desc": "Encuentra el equilibrio perfecto entre cuerpo y mente. Selecciona tu clase y prepárate para desconectar.",
+        "profile_filter_teacher": "Profesor",
+        "profile_filter_type": "Tipo de Yoga",
+        "profile_filter_schedule": "Horario",
+        "profile_filter_availability": "Disponibilidad",
+        "profile_filter_all_teachers": "Todos los profesores",
+        "profile_filter_all_types": "Todos los tipos",
+        "profile_filter_any_time": "Cualquier hora",
+        "profile_filter_morning": "Mañana (07:00 - 12:00)",
+        "profile_filter_midday": "Mediodía (12:00 - 16:00)",
+        "profile_filter_afternoon": "Tarde (16:00 - 20:00)",
+        "profile_filter_evening": "Noche (20:00 - 23:00)",
+        "profile_filter_all_classes": "Todas las clases",
+        "profile_filter_free_spots": "Con plazas libres",
+        "profile_filter_full_classes": "Clases completas",
+        "profile_no_balance_title": "Sin bonos disponibles",
+        "profile_no_balance_desc": "Elige una clase suelta, un bono mensual o un pack de 4 o 10 clases para reservar tu próxima sesión.",
+        "profile_directions": "Cómo llegar",
+        "profile_no_classes_available": "No hay clases disponibles",
+        "profile_no_classes_available_desc": "Estamos planificando la próxima semana. Vuelve a consultar en breve.",
+        "profile_select_day": "Selecciona un día",
+        "profile_view_all_classes": "Ver todas las clases",
+        "profile_no_matching_classes": "No hay clases que coincidan con los filtros",
+        "profile_reset_filters": "Restablecer filtros",
+        "profile_assign": "ASIGNAR",
+        "profile_cancel": "CANCELAR",
+        "profile_full": "Completa",
+        "profile_unavailable": "No Disponible",
+        "profile_no_balance": "Sin Saldo",
+        "profile_buy_extra_credit": "Ver packs",
+        "profile_buy_extra_credit_short": "Ver packs",
+        "profile_book": "RESERVAR",
+        "profile_today": "HOY",
+        "profile_class_count_one": "clase",
+        "profile_class_count_plural": "clases",
+        "common_appointments": "Citas",
+        "profile_booking_available": "Reserva Disponible",
+        "profile_booking_closed": "Reserva Cerrada",
+        "profile_booking_closed_upper": "RESERVA CERRADA",
+        "profile_finished": "Finalizada",
+        "profile_finished_upper": "FINALIZADA",
+        "profile_your_spot_reserved": "Tu Plaza Reservada",
+        "profile_book_with_special_pass": "RESERVAR CON BONO ESPECIAL",
+        "profile_buy_special_pass_20": "COMPRAR BONO ESPECIAL (20 €)",
+        "profile_buy_special_pass_for": "Comprar bono para",
+        "profile_price_20_suffix": "por 20 €",
+        "profile_book_with_pass_credit": "RESERVAR CON BONO / CRÉDITO (0 €)",
+        "profile_book_place_price": "RESERVAR PLAZA",
+        "profile_book_free": "RESERVAR GRATIS (0 €)",
+        "profile_book_group_balance": "RESERVAR GRUPO (SALDO 0 €)",
+        "profile_book_session_balance": "RESERVAR CITA (SALDO 0 €)",
+        "profile_book_special_one": "RESERVAR (1 ESPECIAL)",
+        "profile_book_special_price": "RESERVAR (20 € / ILIMITADO)",
+        "profile_book_credit": "RESERVAR (CRÉDITO 0 €)",
+        "profile_buy_and_book": "COMPRAR Y RESERVAR",
+        "profile_occupied": "Ocupado",
+        "profile_special_class": "Clase Especial",
+        "profile_special_short": "Especial",
+        "profile_workshop_singular": "Taller",
+        "profile_individual_place": "Plaza Individual",
+        "profile_free_session_badge": "Sesión Gratuita (0 €) · Sin Bono",
+        "profile_free_session_short": "Sesión Gratuita (0 €)",
+        "profile_counter_payment": "Pago presencial en mostrador",
+        "profile_events_all": "Todos",
+        "common_special_classes": "Clases Especiales",
+        "profile_places": "plazas",
+        "profile_view_attendees": "Ver inscritos",
+        "profile_book_group": "GRUPO",
+        "profile_book_appointment_upper": "CITA",
+        "profile_your_spot": "Tu Plaza",
+        "profile_capacity": "Aforo",
+        "profile_request": "Solicitar",
+        "profile_request_activation": "Solicitar activación",
+        "profile_manage_billing": "Gestionar suscripción y facturación",
+        "profile_week_short": "Sem",
+        "profile_month_short": "Mes",
+        "profile_expires": "Vence",
+        "profile_mental_wellbeing": "Bienestar Mental",
+        "profile_nutritional_wellbeing": "Bienestar Nutricional",
+        "profile_psychology_title": "Consultas de Psicología",
+        "profile_psychology_desc": "Reserva tus consultas de acompañamiento psicoterapéutico o terapia de pareja con nuestro equipo experto.",
+        "profile_nutrition_title": "Consultas de Nutrición",
+        "profile_nutrition_desc": "Mejora tus hábitos alimenticios y bienestar con el acompañamiento personalizado de nuestro equipo de nutrición.",
+        "profile_calendar_consultations": "Calendario de Consultas",
+        "profile_calendar_nutrition": "Calendario de Nutrición",
+        "profile_view_all_consultations": "Ver todas las consultas",
+        "profile_no_consultations_available": "No hay consultas disponibles",
+        "profile_no_consultations_available_desc": "Actualmente no hay disponibilidad configurada para consultas. Vuelve a consultar pronto.",
+        "profile_no_nutrition_available": "No hay consultas de nutrición disponibles",
+        "profile_no_nutrition_available_desc": "Actualmente no hay disponibilidad configurada para consultas de nutrición. Vuelve a consultar pronto.",
+        "profile_no_consultations_date": "No hay consultas en esta fecha",
+        "profile_no_nutrition_date": "No hay consultas de nutrición en esta fecha",
+        "profile_view_all": "Ver todas",
+        "profile_filter_consultation_type": "Consultas",
+        "profile_filter_all_consultations": "Todas las consultas",
+        "profile_filter_my_booked_consultations": "Mis consultas reservadas",
+        "profile_filter_available_consultations": "Disponibles",
+        "profile_no_booked_consultations": "Sin consultas reservadas",
+        "profile_no_booked_consultations_desc": "No tienes ninguna consulta reservada actualmente.",
+        "profile_individual_booking_one": "Reserva Individual (1 plaza)",
+        "profile_no_individual_consultations": "Sin consultas individuales este mes",
+        "profile_no_individual_consultations_desc": "Actualmente no hay huecos disponibles para consultas individuales en este mes.",
+        "profile_no_intro_isabel": "Sin sesiones introductorias con Isabel",
+        "profile_no_intro_isabel_desc": "Actualmente no hay sesiones introductorias programadas con Isabel (PNI) para este mes.",
+        "profile_view_isabel_consultations": "Ver todas las consultas de Isabel",
+        "profile_no_intro_miriam": "Sin sesiones introductorias con Miriam",
+        "profile_no_intro_miriam_desc": "Actualmente no hay sesiones introductorias programadas con Miriam (Psicología) para este mes.",
+        "profile_view_miriam_consultations": "Ver todas las consultas de Miriam",
+        "profile_no_isabel": "Sin consultas disponibles con Isabel",
+        "profile_no_isabel_desc": "Actualmente no hay huecos disponibles para consultas con Isabel (PNI) en este mes.",
+        "profile_no_miriam": "Sin consultas disponibles con Miriam",
+        "profile_no_miriam_desc": "Actualmente no hay huecos disponibles para consultas con Miriam (Psicología) en este mes.",
+        "profile_no_group_sessions": "Sin sesiones grupales este mes",
+        "profile_no_group_sessions_desc": "Actualmente no hay sesiones de Grupo de Autoayuda o Grupo Terapéutico programadas para este mes.",
+        "profile_no_intro_sessions": "Sin sesiones introductorias",
+        "profile_no_intro_psych_desc": "No hay sesiones introductorias de psicología disponibles actualmente.",
+        "profile_no_intro_nutrition_desc": "No hay sesiones introductorias de nutrición/PNI disponibles actualmente.",
+        "profile_no_events_assigned": "No tienes eventos asignados a tu nombre actualmente.",
+        "profile_no_special_classes_filter": "No hay clases especiales programadas en este filtro.",
+        "profile_no_workshops_filter": "No hay talleres programados en este filtro.",
+        "profile_no_events_filter": "No hay eventos programados todavía.",
+        "profile_no_classes_month": "No hay clases programadas en",
+        "profile_no_classes_month_or": "ni en",
+        "profile_see_month": "Ver",
+        "profile_reserved": "Reservado",
+        "profile_zero_sessions": "0 Sesiones",
+        "profile_your_consultation": "Tu Consulta",
+        "profile_your_appointment": "Tu Cita",
+        "profile_confirmed": "Confirmada",
+        "profile_cancel_booking": "Cancelar reserva",
+        "profile_cancel_booking_upper": "CANCELAR RESERVA",
+        "profile_cancel_booking_short": "DESAPUNTARME",
+        "profile_cancel_and_recover": "Desapuntarme y recuperar mi bono",
+        "profile_book_zero": "RESERVAR (0 €)",
+        "profile_free_session": "Sesión Gratuita",
+        "profile_more": "más",
+        "profile_teachers_badge": "Maestros Expertos",
+        "profile_teachers_title": "Maestros del Centro",
+        "profile_teachers_desc": "Conoce a los maestros que guiarán tu práctica, consultas y talleres. Cada uno aporta una energía única y años de experiencia para ayudarte a crecer.",
+        "profile_filter_all": "Todos",
+        
+        // SweetAlerts & Dynamic labels (for app.js / profile.js)
+        "alert_error": "Error",
+        "alert_warning": "Atención",
+        "alert_success": "Éxito",
+        "alert_info": "Información",
+        "alert_cancel": "Cancelar",
+        "alert_yes_cancel": "Sí, cancelar",
+        "alert_yes_reserve": "Sí, reservar",
+        "alert_no_credits": "Necesitas un bono o pack",
+        "alert_no_credits_desc": "No dispones de un bono activo para esta clase. Elige un pack de clases o bono ilimitado para reservar.",
+        "alert_class_too_close": "Las reservas cierran {hours} h antes del inicio. Para esta clase ya ha pasado el plazo.",
+        "alert_cancel_too_close": "Ya no puedes cancelar: faltan {hours} h o menos para la clase. El bono reservado no se devuelve.",
+        "alert_confirm_reservation": "Confirmar Reserva",
+        "alert_reserve_mensual": "¿Quieres reservar esta clase con tu <b>Bono Ilimitado</b>?",
+        "alert_reserve_semana_limit": "¿Quieres reservar esta clase con tu <b>Bono Ilimitado</b>?",
+        "alert_reserve_mes_limit": "Tu Bono Ilimitado te da acceso a todas las clases normales que quieras durante tus 30 días de vigencia.",
+        "alert_reserve_suelta": "¿Quieres reservar esta clase usando <b>uno de tus bonos</b>?",
+        "alert_booking_confirmed": "¡Clase Reservada!",
+        "alert_booking_confirmed_desc": "Tu esterilla te espera. Namasté. 🙏",
+        "booking_confirmed_title": "¡Plaza Confirmada con Éxito!",
+        "booking_confirmed_sub": "¡Estás oficialmente apuntado/a a esta sesión!",
+        "booking_confirmed_footer": "Tu esterilla te espera en el estudio. Namasté. 🙏",
+        "booking_teacher_label": "Profesor/a",
+        "booking_datetime_label": "Fecha y hora",
+        "booking_great_thanks": "Genial, gracias",
+        "booking_add_to_calendar": "📅 Añadir al calendario",
+        "booking_calendar_added": "Evento añadido a tu calendario",
+        "alert_cancel_confirmed": "Reserva cancelada. Saldo actualizado.",
+        "btn_reserve": "RESERVAR",
+        "btn_no_balance": "Sin Saldo",
+        "btn_full": "Completa",
+        "btn_not_available": "No Disponible",
+        "badge_mensual_active": "Bono Mensual Activo",
+        "badge_mensual_inactive": "Bono Mensual Inactivo",
+        "badge_clases_sueltas": "Clase suelta",
+        "badge_clases_sueltas_pl": "Clases sueltas",
+        "title_cancel": "CANCELAR",
+        
+        // policy wording dynamic
+        "policy_booking_limit": "Las reservas cierran <b>{res} h</b> antes del inicio.",
+        "policy_cancel_limit": "Puedes cancelar y recuperar el bono mientras falten más de <b>{can} h</b>. Al llegar a ese límite, la cancelación se bloquea y el bono no se devuelve.",
+        "footer_address": "Calle San Carlos 2, Albacete",
+
+        // --- QA | Modal de bienvenida de la home (index.html) ---
+        "flash_badge": "★ 100% Gratuito · Nuevos Alumnos",
+        "home_h1": "GEN Yoga · Estudio de yoga y bienestar en Albacete",
+        "flash_price_note": "sin cuota de alta · sin compromiso",
+        "flash_close_label": "Cerrar aviso promocional",
+        "flash_title": "¡Tu 1ª Clase de Yoga es Gratis!",
+        "flash_lead": "Crea tu cuenta en <strong>GEN Yoga</strong> y recibe automáticamente en tu perfil tu <strong>Bono de Bienvenida</strong> para empezar a entrenar con nosotros:",
+        "flash_benefit_session": "1 Sesión Gratuita de Yoga para cualquier clase regular",
+        "flash_benefit_valid": "Válida para cualquier horario regular de la parrilla semanal (excluye talleres y clases especiales)",
+        "flash_benefit_activation": "Activación Inmediata:",
+        "flash_benefit_instant": "Disponible al instante tras registrarte. ¡Apúntate y ven a conocernos!",
+        "flash_cta": "✨ Crear Cuenta y Recibir Bono (0 €) →",
+        "flash_secondary": "Cerrar y continuar al estudio",
+
+        // --- QA | Tarjeta de bienvenida (tarifas.html) ---
+        "rates_welcome_free_session": "1 Sesión Gratuita de Yoga para cualquier clase regular",
+        "rates_welcome_valid_for": "Válida para reservar tu plaza en",
+        "rates_welcome_regular_classes": "cualquiera de las clases normales de yoga",
+        "rates_welcome_schedule_note": "de nuestra parrilla semanal (se excluyen talleres y clases especiales)",
+        "rates_welcome_instant_title": "Activación Inmediata y Automática",
+        "rates_welcome_instant_text": "Disponible en tu perfil tan pronto como completes el registro. Sin esperas ni códigos.",
+        "rates_welcome_view_schedule": "Ver clases y horarios regulares →",
+
+        // --- QA | Diálogos de compra (tarifas.html) ---
+        "rates_guest_purchase_title": "Clase suelta de Yoga · 15 €",
+        "rates_guest_purchase_text": "¿Cómo deseas realizar tu compra?",
+        "rates_guest_purchase_guest_btn": "Comprar como Invitado (15 €)",
+        "rates_guest_purchase_profile_btn": "Acceder a mi Perfil",
+        "rates_common_cancel": "Cancelar",
+        "rates_common_pay_guest": "Pagar como Invitado",
+        "rates_common_sign_in": "Iniciar Sesión",
+        "rates_common_sign_up": "Iniciar Sesión / Registrarme",
+        "rates_common_view_calendar": "Ver en Calendario",
+        "rates_common_view_schedule": "Ver en Horario",
+        "rates_consult_title": "Comprar Consulta",
+        "rates_consult_guest_text": "¿Quieres comprar esta consulta iniciando sesión con tu cuenta de GEN Yoga, o prefieres continuar y pagar como invitado sin registrarte?",
+        "rates_multisession_account_title": "Cuenta Requerida",
+        "rates_multisession_account_text": "Para adquirir y gestionar bonos de múltiples sesiones es necesario tener una cuenta registrada.",
+        "rates_special_title": "Clase Especial",
+        "rates_special_login_text": "Para reservar tu plaza en <strong>{item}</strong> ({price} €) necesitas acceder con tu cuenta de GEN Yoga o darte de alta.",
+        "rates_special_login_hint": "✨ Recuerda: si dispones de <strong>Bono Ilimitado mensual</strong>, tienes <strong>1 Clase Especial incluida cada mes</strong> sin coste adicional.",
+        "rates_workshop_title": "Comprar Plaza de Taller",
+        "rates_workshop_book_title": "Reservar Taller",
+        "rates_workshop_guest_text": "¿Quieres reservar y pagar {item}{price} iniciando sesión con tu cuenta de GEN Yoga, o prefieres continuar y pagar como invitado?",
+        "rates_workshop_calendar_text": "¿Quieres reservar tu plaza en \"{item}\" iniciando sesión con tu cuenta de GEN Yoga, o prefieres ver los detalles en el calendario?",
+        "rates_ayur_bond3_qty": "3 consultas",
+        "rates_ayur_bond6_qty": "6 consultas",
+
+        // --- QA | Categoría Eventos: tarjetas dinámicas (tarifas.html) ---
+        "rates_events_next_taller": "Próximo Taller",
+        "rates_events_next_special": "Próxima Clase Especial",
+        "rates_events_date": "{day} {num} {month} · {start} a {end}",
+        "rates_events_subtitle_taller": "Con {teacher} · {duration}",
+        "rates_events_subtitle_special": "Con {teacher} · Sesión Temática ({duration} min)",
+        "rates_events_duration_hours": "2 Horas de Inmersión",
+        "rates_events_duration_hm": "{hours}h {minutes}min de Inmersión",
+        "rates_events_duration_minutes": "{duration} Minutos de Inmersión",
+        "rates_events_price_taller": "/ plaza ({duration} min)",
+        "rates_events_price_special": "/ plaza (o con Bono Ilimitado)",
+        "rates_events_desc_taller": "Inmersión completa de {duration} minutos diseñada para aprender y consolidar los fundamentos de la práctica con atención personalizada.",
+        "rates_events_desc_special": "Práctica guiada de profundización que combina asana suave con técnicas de pranayama y meditación profunda para calmar el sistema nervioso y restaurar el equilibrio interior.",
+        "rates_events_bullet_taller_1": "Máximo {capacity} alumnos para atención personalizada",
+        "rates_events_bullet_taller_2": "Ajustes manuales y soporte individual",
+        "rates_events_bullet_taller_3": "Material de apoyo e infusiones incluidas",
+        "rates_events_bullet_special_1": "Grupos reducidos (máximo {capacity} plazas)",
+        "rates_events_bullet_special_2": "<strong>1 clase al mes incluida</strong> con el Bono Ilimitado",
+        "rates_events_bullet_special_3": "Disponible para compra suelta o reserva con bono",
+        "rates_events_link_taller": "Ver detalles en el calendario →",
+        "rates_events_link_special": "Ver próximas fechas en horario →",
+        "rates_events_empty_title": "Próximamente nuevos talleres",
+        "rates_events_empty": "Actualmente no hay talleres o clases especiales activas con fechas futuras. Muy pronto publicaremos nuevas experiencias y fechas. Consulta nuestro horario semanal para descubrir todas las clases regulares.",
+        "rates_events_empty_cta": "Ver horario completo",
+        "rates_events_book": "Reservar Plaza",
+        "rates_events_loading": "Cargando próximos talleres…",
+
+        // --- QA | Otros textos sueltos ---
+        "teachers_footer_address": "© 2026 GEN Yoga • Calle San Carlos 2, Albacete",
+        "btn_back_home_arrow": "← INICIO",
+        "success_verifying": "Verificando tu compra...",
+        "success_error_title": "No pudimos verificar el pago",
+        "success_error_message": "No se ha confirmado ninguna compra. Comprueba el enlace o vuelve a intentarlo.",
+        "success_error_verify_network": "No se ha podido confirmar el pago con Stripe. Si el importe se ha cobrado en tu tarjeta, tu bono se sincronizará automáticamente. No repitas el cobro antes de pulsar Reintentar verificación.",
+        "success_error_verify_retry": "No se ha podido confirmar el pago con Stripe. Si el importe se ha cobrado en tu tarjeta, tu bono se sincronizará en tu cuenta en breve.",
+        "success_error_retry": "Reintentar verificación",
+        "success_error_back": "Volver a Tarifas",
+        "success_done_title": "¡Pago Completado!",
+        "success_done_message": "Stripe ha confirmado tu compra. Tu cuenta se actualizará automáticamente; si aún no ves el nuevo saldo al entrar en tu perfil, recarga la página tranquilamente.",
+        "success_redirecting": "Redirigiéndote a tu perfil en <span id=\"countdown\">5</span> segundos...",
+        "success_go_profile": "Ir a mi Perfil",
+        "success_go_app": "Volver a la App GEN Yoga",
+        "success_pending_title": "Pago pendiente de confirmación",
+        "success_pending_message": "Tu banco está completando la autorización (3D Secure o verificación en curso). No repitas el pago: actualizaremos tus créditos en cuanto Stripe lo confirme.",
+        "success_pending_action_btn": "Completar verificación 3D Secure",
+        "success_pending_refresh_btn": "Comprobar estado ahora",
+        "success_failed_title": "No se pudo completar el pago",
+        "success_failed_default": "La tarjeta fue rechazada o la autorización falló. No se ha realizado ningún cargo.",
+        "success_failed_retry_btn": "Reintentar pago",
+        "success_cancelled_title": "Pago cancelado",
+        "success_cancelled_message": "Cancelaste el proceso antes de confirmar el cobro o la sesión expiró. No se ha realizado ningún cargo.",
+        "cancel_btn_app": "Volver a la App GEN Yoga",
+        "cancel_dest_app": "tu app",
+        "success_manage_invoices": "Gestionar mis Facturas / Suscripción",
+        "success_error_invalid_session": "El enlace no contiene una sesión de pago LIVE válida. No se ha confirmado ninguna compra.",
+        "success_guest_title": "¡Clase Adquirida!",
+        "success_guest_intro": "Has comprado <strong>1 clase suelta</strong> como invitado. Selecciona a continuación la clase de Yoga a la que deseas asistir e introduce tus datos para confirmar tu plaza.",
+        "success_guest_select_label": "1. Selecciona tu clase de Yoga",
+        "success_guest_loading_classes": "Cargando clases disponibles...",
+        "success_guest_name_label": "Nombre",
+        "success_guest_name_placeholder": "Tu nombre",
+        "success_guest_surname_label": "Apellidos",
+        "success_guest_surname_placeholder": "Tus apellidos",
+        "success_guest_confirm": "Confirmar y Reservar Plaza",
+        "success_guest_back_home": "Volver a Inicio",
+        "success_consultation_title": "¡Consulta adquirida!",
+        "success_consultation_default_message": "Stripe ha confirmado el pago y tu consulta ha quedado registrada correctamente.",
+        "success_consultation_payment_label": "Pago registrado",
+        "success_consultation_instructions": "Escríbenos para concertar la fecha de tu consulta. Indica el nombre o teléfono y el correo utilizados durante el pago para localizarla rápidamente.",
+        "success_consultation_contact": "Contactar con GEN Yoga",
+        "success_consultation_back_rates": "Volver a Tarifas",
+        "success_consultation_message": "Stripe ha confirmado el pago de tu <strong>{item}</strong>.",
+        "success_consultation_receipt": " Tu recibo de compra se ha enviado a <strong>{email}</strong>.",
+        "success_consultation_identify": " Para el día de la sesión podrás identificarte en el centro con tus datos (<strong>{data}</strong>).",
+        "success_workshop_title": "¡Plaza reservada!",
+        "success_workshop_instructions": "Tu plaza para el taller queda reservada. Preséntate en el centro el día y la hora indicados; puedes identificarte con tus datos.",
+        "success_redeemed_title": "Reserva ya Canjeada",
+        "success_redeemed_message": "Esta compra de clase suelta ya ha sido utilizada para realizar una reserva. Si necesitas modificar tu reserva, ponte en contacto con recepción.",
+        "success_redeemed_back_home": "Volver a Inicio",
+        "success_bono_month": "Tu Bono Ilimitado para {month} ya está registrado. Podrás usarlo durante tus 30 días de vigencia.",
+        "success_single_class": "Tu clase suelta ya está registrada como un bono independiente y caducará 60 días naturales después de la compra.",
+        "success_pack_credits": "Tu Pack de {credits} clases ya está registrado y activo en tu cuenta con 60 días de validez. ¡Ya puedes reservar tus clases!",
+        "success_workshop_confirmed": "Tu plaza para el Taller de Introducción a Power Vinyasa ya está confirmada y registrada en tu cuenta.",
+        "success_workshop_generic_confirmed": "Tu plaza para el taller ya está confirmada y registrada en tu cuenta.",
+        "success_special_class_confirmed": "Tu plaza para la Clase Especial ya está confirmada y registrada en tu cuenta.",
+        "success_item_fallback": "Reserva",
+        "success_portal_connecting_title": "Conectando con la pasarela de pagos...",
+        "success_portal_wait": "Por favor, espera un momento.",
+        "success_portal_invalid_url": "El servidor devolvió una dirección de facturación no válida.",
+        "success_portal_error": "No se pudo abrir el portal.",
+        "success_classes_none": "No hay clases disponibles en este momento",
+        "success_classes_choose": "-- Elige una clase de Yoga --",
+        "success_classes_full": "Todas las próximas clases están completas",
+        "success_classes_error": "No se pudieron comprobar las plazas disponibles",
+        "success_classes_spots": "libres",
+        "success_classes_with": "con",
+        "success_yoga_class": "Clase de Yoga",
+        "success_instructor": "Instructor",
+        "success_date_at": "{day}, {num} {month} a las {time}",
+        "success_guest_select_required": "Por favor, selecciona una clase de Yoga.",
+        "success_guest_name_required": "El nombre es un campo obligatorio.",
+        "success_guest_booking_title": "Reservando tu clase...",
+        "success_guest_booking_success_title": "¡Reserva Completada!",
+        "success_guest_booking_success_text": "Tu clase ha sido reservada con éxito. Te esperamos en el estudio.",
+        "success_guest_booking_other_title": "Elige otra clase",
+        "success_guest_booking_other_text": "Tu pago sigue vigente (no se ha cobrado de nuevo), pero esa clase ya no está disponible. Elige otra de la lista y pulsa «Confirmar reserva». Si necesitas ayuda, contacta con recepción.",
+        "success_guest_booking_network": "No se pudo conectar con el servidor de reservas. Tu compra está registrada; inténtalo de nuevo en unos segundos o contacta con recepción para asignar tu plaza.",
+        "success_guest_booking_error_title": "Error al reservar",
+        "success_guest_booking_error": "No se pudo procesar tu reserva. Inténtalo de nuevo.",
+        // Profile: passes, packs and booking confirmations
+        "profile_no_upcoming_bookings": "No tienes ninguna reserva próxima.",
+        "profile_explore_classes": "Explorar clases y consultas",
+        "profile_sign_in": "Inicia sesión",
+        "profile_sign_in_pack": "Debes iniciar sesión para comprar un pack.",
+        "profile_sign_in_unlimited": "Debes iniciar sesión para adquirir el Bono Ilimitado.",
+        "profile_special_pass_title": "Bono de Clase Especial",
+        "profile_special_pass_validity": "Válido exclusivamente para reservar 1 plaza en las Clases Especiales del mes de",
+        "profile_special_pass_remember": "Recuerda",
+        "profile_special_pass_unlimited_includes": "el Bono Ilimitado mensual (90 €) incluye 1 Bono de Clase Especial sin coste adicional cada mes.",
+        "profile_continue_payment_20": "Continuar al pago (20 €)",
+        "profile_connecting_stripe": "Conectando con Stripe...",
+        "profile_preparing_payment_20": "Preparando tu pasarela de pago segura de 20 €",
+        "profile_loading_payment_gateway": "Cargando pasarela de pago...",
+        "profile_could_not_start_payment": "No se pudo iniciar el pago",
+        "profile_error_unexpected_try_again": "Ocurrió un error inesperado al conectar con Stripe. Inténtalo de nuevo.",
+        "profile_please_wait": "Por favor, espera un momento.",
+        "profile_go_to_payment": "Ir a pagar",
+        "profile_continue": "Continuar",
+        "profile_book_with_unlimited": "Reservar con Bono Ilimitado",
+        "profile_book_with_credit": "Reservar con un bono de clase",
+        "profile_individual_booking": "Reserva Individual",
+        "profile_companion_session": "Esta sesión es de",
+        "profile_companion_yoga": "Yoga en Compañía",
+        "profile_no_companion_pass": "No dispones de un Bono de Yoga en Compañía, pero puedes confirmar tu",
+        "profile_individual_spot": "plaza individual",
+        "profile_using_class_credit": "usando un bono de clase.",
+        "profile_special_confirm_prefix": "¿Quieres reservar tu plaza en esta",
+        "profile_using_your": "usando tu",
+        "profile_reprogram_confirm_prefix": "¿Quieres canjear tu",
+        "profile_reprogram_credit": "Crédito de Reprogramación de Taller",
+        "profile_reprogram_confirm_middle": "para reservar tu plaza en",
+        "profile_reprogram_confirm_suffix": "a 0 €?",
+        "profile_admin_workshop_confirm": "¿Reservar plaza en este",
+        "profile_admin_mode": "Modo Administrador",
+        "profile_free_intro_confirm_prefix": "¿Quieres reservar tu plaza en esta",
+        "profile_free_intro_session": "Sesión Introductoria Gratuita (0 €)",
+        "profile_welcome_confirm_prefix": "¿Quieres reservar tu plaza usando tu",
+        "profile_welcome_pass": "Bono de Bienvenida (0 €)",
+        "profile_unlimited_confirm_prefix": "¿Quieres reservar esta clase con tu",
+        "profile_unlimited_pass": "Bono Ilimitado",
+        "profile_credit_confirm_prefix": "¿Quieres reservar esta clase usando un",
+        "profile_class_credit": "bono de clases",
+        "profile_confirm_reservation": "Confirmar Reserva",
+        "profile_yes_book": "Sí, reservar",
+        "profile_packs_title": "Packs de Clases de Yoga (Bonos)",
+        "profile_pack_one_class": "1 clase",
+        "profile_pack_single_desc": "Bono para clase regular · 60 días",
+        "profile_pack_four_classes": "4 clases",
+        "profile_pack_six_classes": "6 clases",
+        "profile_pack_ten_classes": "10 clases",
+        "profile_pack_regular_desc": "Bonos para clases regulares · 60 días",
+        "profile_pack_important": "Información importante:",
+        "profile_pack_important_desc": "Los packs compran bonos de asistencia para clases regulares de yoga. No sirven para reservar talleres ni eventos especiales, que cuentan con su propia compra directa de entrada.",
+        "profile_pack_4_title": "Pack de 4 clases",
+        "profile_pack_6_title": "Pack de 6 clases",
+        "profile_pack_10_title": "Pack de 10 clases",
+        "profile_pack_about_to_buy": "Vas a adquirir",
+        "profile_pack_classes_word": "clases",
+        "profile_pack_for_word": "por",
+        "profile_pack_expiry_desc": "El pack caduca 60 días después de la compra y es válido para clases no especiales.",
+        "profile_months_already_bought": "Meses ya comprados",
+        "profile_months_already_bought_desc": "Ya tienes comprados todos los meses disponibles para compra anticipada.",
+        "profile_choose_unlimited_month": "Elige el mes del Bono Ilimitado",
+        "profile_unlimited_one_time": "Es un pago único de",
+        "profile_unlimited_month_range": "El bono empieza el día 1 y termina el último día del mes elegido.",
+        "profile_unlimited_month_aria": "Periodo de vigencia del Bono Ilimitado",
+        "profile_already_purchased": "ya comprado",
+        "profile_unlimited_includes": "Incluye clases regulares ilimitadas, una clase especial y un invitado durante ese mes.",
+        "profile_buy_month": "Comprar mes",
+        "profile_month_range_from": "del 1 al",
+        // Profile: consultation purchase and booking flow
+        "profile_consult_signin_buy_book": "Debes iniciar sesión para comprar y reservar.",
+        "profile_consult_signin_purchase": "Debes iniciar sesión para realizar la compra.",
+        "profile_consult_signin_buy_consultation": "Debes iniciar sesión para adquirir sesiones de consulta.",
+        "profile_consult_your_professional": "tu profesional",
+        "profile_consult_book_buy": "Reservar y Comprar Consulta",
+        "profile_consult_select_session_type": "Selecciona el tipo de sesión:",
+        "profile_consult_book_buy_group": "Reservar y Comprar Sesión Grupal",
+        "profile_consult_select_group_type": "Selecciona el tipo de sesión grupal:",
+        "profile_consult_book_buy_individual": "Reservar y Comprar Consulta Individual",
+        "profile_consult_select_type": "Selecciona el tipo de consulta:",
+        "profile_consult_selfhelp_title": "🌱 Grupo de Autoayuda (30 €)",
+        "profile_consult_selfhelp_desc": "Espacio centrado en una temática concreta (Martes 11:30 · 120 min)",
+        "profile_consult_therapy_title": "🫂 Grupo Terapéutico (30 €)",
+        "profile_consult_therapy_desc": "Grupo cerrado, continuado y multitemático (Miércoles 11:30 · 120 min)",
+        "profile_consult_psy_first_title": "1ª Sesión Individual (75 €)",
+        "profile_consult_psy_first_desc": "Acompañamiento psicoterapéutico inicial (50 min)",
+        "profile_consult_psy_follow_title": "Sesión de Seguimiento (65 €)",
+        "profile_consult_psy_follow_desc": "Sesión psicoterapéutica sucesiva (50 min)",
+        "profile_consult_couple_first_title": "Terapia de Pareja · 1ª Sesión (120 €)",
+        "profile_consult_couple_first_desc": "Sesión inicial de pareja (50 min)",
+        "profile_consult_couple_follow_title": "Terapia de Pareja · Seguimiento (100 €)",
+        "profile_consult_couple_follow_desc": "Sesión sucesiva de pareja (50 min)",
+        "profile_consult_pni_first_title": "1ª Consulta PNI (80 €)",
+        "profile_consult_pni_first_desc": "Valoración clínica integral y pautas iniciales (60 min)",
+        "profile_consult_pni_follow_title": "Consulta de Seguimiento PNI (60 €)",
+        "profile_consult_pni_follow_desc": "Evolución clínica y ajustes personalizados (60 min)",
+        "profile_consult_ayur_first_title": "1ª Consulta Ayurveda (80 €)",
+        "profile_consult_ayur_first_desc": "Diagnóstico doshas y estilo de vida (90 min)",
+        "profile_consult_ayur_follow_title": "Consulta Seguimiento Ayurveda (60 €)",
+        "profile_consult_ayur_follow_desc": "Revisión y evolución de pautas (60 min)",
+        "profile_consult_ayur_pass3_title": "Bono 3 Sesiones Ayurveda (170 €)",
+        "profile_consult_ayur_pass3_desc": "Ahorro 10 € · Validez 6 meses",
+        "profile_consult_ayur_pass6_title": "Bono 6 Sesiones Ayurveda (280 €)",
+        "profile_consult_ayur_pass6_desc": "Ahorro 80 € · Validez 6 meses",
+        "profile_consult_first_psychology": "1ª Sesión de Psicología",
+        "profile_consult_first_nutrition": "1ª Sesión de Nutrición",
+        "profile_consult_individual": "Consulta individual",
+        "profile_consult_stripe_product": "Producto Stripe vinculado a esta sesión",
+        "profile_consult_fallback": "Consulta",
+        "profile_consult_at_time": "a las",
+        "profile_consult_secure_payment": "Proceder al Pago Seguro",
+        "profile_consult_payment_session_error": "Error al iniciar la sesión de pago.",
+        "profile_consult_no_checkout_url": "No se recibió la URL de la pasarela de pagos.",
+        "profile_consult_payment_failed": "No se pudo iniciar el pago",
+        "profile_consult_gateway_error": "La pasarela no respondió correctamente. Inténtalo de nuevo.",
+        "profile_consult_purchase_title_psy": "Comprar Consultas y Sesiones Grupales",
+        "profile_consult_purchase_title_nutri": "Comprar Consultas de Nutrición",
+        "profile_consult_purchase_intro_psy": "Elige la sesión o bono que deseas adquirir. Se asignará a tu cuenta para reservar en la fecha que elijas.",
+        "profile_consult_purchase_intro_nutri": "Elige la consulta o bono de nutrición y salud integrativa que deseas adquirir.",
+        "profile_consult_group_sessions_miriam": "Sesiones Grupales (Miriam)",
+        "profile_consult_individual_sessions_psy": "Consultas Individuales (Psicología y PNI)",
+        "profile_consult_per_session_30": "30 € / sesión",
+        "profile_consult_from_60": "Desde 60 €",
+        "profile_consult_pay_stripe": "Ir a Pagar con Stripe",
+        "profile_consult_pni_list_first_desc": "Psiconeuroinmunología Clínica inicial (60 min)",
+        "profile_consult_pni_list_follow_desc": "Consulta de seguimiento clínico (60 min)",
+        "profile_consult_ayur_list_first_desc": "Diagnóstico doshas y nutrición consciente (90 min)",
+        "profile_consult_ayur_list_follow_desc": "Revisión y ajustes (60 min)",
+        "profile_consult_ayur_list_pass3_desc": "Bono 3 consultas individuales (Ahorro 10 €)",
+        "profile_consult_ayur_list_pass6_desc": "Bono 6 consultas individuales (Ahorro 80 €)",
+        "profile_consult_session_expired": "Sesión caducada",
+        "profile_consult_signin_again": "Vuelve a iniciar sesión para reservar.",
+        "profile_consult_action_not_allowed": "Acción no permitida",
+        "profile_consult_only_students": "Solo los alumnos pueden realizar reservas de consultas.",
+        "profile_consult_not_found": "No se encontró la consulta seleccionada.",
+        "profile_consult_linked_slot_missing": "Turno vinculado no encontrado",
+        "profile_consult_linked_slot_missing_desc": "Esta consulta está configurada como Consulta Doble, pero no se ha encontrado el segundo turno vinculado. Contacta con el estudio.",
+        "profile_consult_already_linked": "Ya tienes esta cita vinculada",
+        "profile_consult_already_linked_desc": "Ya cuentas con una reserva confirmada para uno o ambos turnos de esta consulta doble.",
+        "profile_consult_slot_unavailable": "Turno no disponible",
+        "profile_consult_slot_unavailable_desc": "Uno de los turnos de la consulta doble ya está completo. Al tratarse de una consulta doble, deben reservarse ambos turnos a la vez.",
+        "profile_consult_already_have": "Ya tienes esta cita",
+        "profile_consult_already_have_desc": "Ya hay una reserva confirmada para ti en este horario.",
+        "profile_consult_booked": "Consulta reservada",
+        "profile_consult_no_longer_available": "Este horario ya no está disponible.",
+        "profile_consult_confirm_free_double": "Confirmar Consulta Doble Gratuita",
+        "profile_consult_confirm_free": "Confirmar Sesión Gratuita",
+        "profile_consult_yes_book_free": "Sí, reservar gratis (0 €)",
+        "profile_consult_confirm_double": "Confirmar Consulta Doble",
+        "profile_consult_confirm_group": "Confirmar Sesión Grupal",
+        "profile_consult_confirm_appointment": "Confirmar Cita",
+        "profile_consult_book_group_spot_zero": "Sí, reservar plaza (Bono Grupal 0 €)",
+        "profile_consult_book_appointment_zero": "Sí, reservar cita (0 €)",
+        "profile_consult_reserving_both": "Reservando ambos turnos...",
+        "profile_consult_confirming": "Confirmando cita...",
+        "profile_consult_could_not_book": "No se pudo reservar",
+        "profile_consult_double_incomplete": "No se pudo completar la consulta doble",
+        "profile_consult_double_second_failed": "No fue posible reservar el segundo turno",
+        "profile_consult_double_rolled_back": "Se ha cancelado la reserva para proteger tu saldo.",
+        "profile_consult_double_booked": "¡Consulta Doble Reservada!",
+        "profile_consult_double_booked_desc": "Se han reservado correctamente los 2 turnos vinculados con un solo pago/saldo:",
+        "profile_consult_turn_1": "Turno 1",
+        "profile_consult_turn_2": "Turno 2",
+        "profile_consult_booked_success": "¡Cita Reservada!",
+        "profile_consult_booked_success_desc": "Tu profesional te espera.",
+        "profile_consult_double_name": "Consulta Doble",
+        "profile_consult_is_double": "Esta consulta es",
+        "profile_consult_double_free_desc": "doble (2 citas vinculadas en fechas/horas distintas) que se reservarán de forma simultánea de forma gratuita (0 €):",
+        "profile_consult_confirm_both_free": "¿Deseas confirmar la reserva de ambos turnos a 0 €?",
+        "profile_consult_double_balance_desc": "doble (2 citas vinculadas). Con",
+        "profile_consult_single_session_balance": "1 única sesión de tu saldo/bono de consulta",
+        "profile_consult_both_slots_symmetric": "se reservarán ambos turnos de forma simétrica:",
+        "profile_consult_redeem_for_appointments": "¿Deseas canjearla para confirmar tus citas a 0 €?",
+        "profile_consult_you_have": "Dispones de",
+        "profile_consult_one_group_pass": "1 bono grupal",
+        "profile_consult_one_session_available": "1 sesión de consulta disponible",
+        "profile_consult_in_your_account": "en tu cuenta.",
+        "profile_consult_redeem_group_spot": "¿Deseas canjearlo para confirmar tu plaza en",
+        "profile_consult_redeem_appointment": "¿Deseas canjearla para confirmar tu cita para",
+        "profile_consult_for_zero": "a 0 €?",
+        "profile_consult_free_simple": "¿Quieres reservar tu plaza para esta",
+        "auth_err_required_fields": "Completa todos los campos obligatorios.",
+        "auth_err_invalid_email": "Introduce un correo electrónico válido (ej: nombre@dominio.com).",
+        "auth_err_invalid_phone": "El teléfono móvil debe tener exactamente 9 dígitos numéricos (ej: 612345678).",
+        "auth_err_invalid_identifier": "Introduce un correo electrónico válido o un teléfono móvil de 9 dígitos.",
+        "auth_err_password_min": "La contraseña debe tener entre 8 y 128 caracteres.",
+        "auth_err_invalid_names": "Revisa el nombre y los apellidos (sin símbolos no permitidos).",
+        "auth_err_invalid_code": "Introduce el código de 6 dígitos que te hemos enviado por email.",
+        "auth_err_code_wrong": "Código incorrecto o caducado. Pide uno nuevo e inténtalo de nuevo.",
+        "auth_err_phone_recovery_only_email": "La recuperación online solo funciona con tu email registrado (no hay SMS). Si te registraste con teléfono, pide el reseteo en recepción.",
+        "auth_err_no_connection": "No hay conexión con el servidor. Comprueba tu red e inténtalo de nuevo.",
+        "auth_err_rate_limit": "Demasiados intentos en poco tiempo. Espera unos minutos antes de volver a intentarlo.",
+        "auth_err_email_not_confirmed": "Tu correo aún no está confirmado. Revisa tu bandeja de entrada o spam.",
+        "auth_err_user_exists": "Ya existe una cuenta registrada con esos datos. Prueba a iniciar sesión.",
+        "auth_session_expired_notice": "Tu sesión ha caducado. Inicia sesión de nuevo para continuar.",
+        "delete_acc_confirm_title": "¿Eliminar tu cuenta definitivamente?",
+        "delete_acc_confirm_body": "Esta acción eliminará permanentemente tu acceso, perfil, saldos, reservas activas y grupos. No se puede deshacer.",
+        "delete_acc_confirm_stripe_warn": "Si tienes una suscripción de Stripe activa, primero debes cancelarla y esperar a que finalice.",
+        "delete_acc_confirm_btn": "Sí, eliminar mi cuenta",
+        "delete_acc_invalid_session_title": "Sesión no válida",
+        "delete_acc_invalid_session_text": "Vuelve a iniciar sesión antes de eliminar la cuenta.",
+        "delete_acc_type_email_title": "Confirmar eliminación",
+        "delete_acc_type_email_text": "Por favor, escribe tu correo electrónico para confirmar que deseas eliminar tu cuenta permanentemente:",
+        "delete_acc_type_phone_text": "Tu cuenta se creó con teléfono móvil. Escribe tu teléfono de 9 dígitos (o tu identificador de cuenta) para confirmar la eliminación permanente:",
+        "delete_acc_mismatch_text": "El identificador introducido no coincide con tu cuenta. La eliminación ha sido cancelada.",
+        "delete_acc_deleting_title": "Eliminando cuenta...",
+        "delete_acc_done_title": "Cuenta eliminada",
+        "delete_acc_done_text": "Tu acceso, perfil y datos personales han sido eliminados."
+    },
+    en: {
+        // Navigation & Menu
+        "nav_sessions": "SESSIONS",
+        "nav_clases": "CLASSES",
+        "nav_tarifas": "RATES",
+        "nav_maestros": "TEACHERS",
+        "nav_profesores": "TEACHERS",
+        "nav_perfil": "MY PROFILE",
+        "nav_inicio": "Home",
+        "btn_back_home": "Home",
+        "btn_prof_all": "All",
+        "page_title_index": "GEN Yoga | Studio",
+        "page_title_clases": "GEN Yoga | Classes",
+        "page_title_tarifas": "Rates and Class Passes | GEN Yoga",
+        "page_title_ofertas": "Offers and Promotions | GEN Yoga",
+        "page_title_clases_yoga": "Yoga Class Rates and Passes | GEN Yoga",
+        "page_title_consultas": "Consultation Rates | GEN Yoga",
+        "page_title_eventos": "Workshops and Special Events Rates | GEN Yoga",
+        "page_title_maestros": "GEN Yoga | Teachers",
+        "page_title_profile": "My profile | GEN Yoga",
+        "page_title_success": "Thank you for your purchase! | GEN Yoga",
+        "page_title_cancel": "Booking Cancelled - GEN Yoga",
+        "page_title_404": "Page not found - GEN Yoga",
+        "forgot_password_link": "Forgot your password?",
+        "recover_pwd_title": "Recover Password",
+        "recover_pwd_subtitle": "Reset your access with your registered email or phone",
+        "recover_pwd_btn_verify": "Verify account",
+        "recover_pwd_btn_submit": "Save new password",
+        "recover_pwd_back_to_login": "Back to login",
+        "month_0": "January",
+        "month_1": "February",
+        "month_2": "March",
+        "month_3": "April",
+        "month_4": "May",
+        "month_5": "June",
+        "month_6": "July",
+        "month_7": "August",
+        "month_8": "September",
+        "month_9": "October",
+        "month_10": "November",
+        "month_11": "December",
+
+        // index.html Central Hero
+        "hero_quote": "At GEN Yoga we fuse movement, breath and awareness to create a space where your body and mind find their natural balance...",
+        "hero_btn_more": "learn more",
+        "hero_subquote": "Your refuge, your energy, your moment",
+        "marquee_text": "NEW WELCOME PASS · 1ST YOGA CLASS AT 0 € WHEN CREATING YOUR ACCOUNT &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; INTEGRATIVE HEALTH ECOSYSTEM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; IN PARTNERSHIP WITH PHARMACY Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; CENTER LED BY HEALTHCARE PROFESSIONALS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1ST REGULAR YOGA CLASS FREE (0 €) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; YOGA & MEDITATION &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; FLEXIBLE PASSES",
+
+        // index.html Modals
+        "modal_history_title": "GEN YOGA",
+        "modal_history_back_home": "Back to home",
+        "modal_history_presentation_label": "GEN YOGA · PRESENTATION",
+        "modal_history_view_sessions": "See our sessions →",
+        "modal_history_close": "Close",
+        "modal_history_video_title": "GEN Yoga presentation video",
+        "modal_history_eyebrow": "Discover our studio",
+        "modal_history_sec1_title": "Brand History",
+        "modal_history_sec1_p1": "Studio GEN Yoga is a space for individual and collective well-being, born from a commitment to physical, mental and emotional health based on self-knowledge and empowerment as a preventive and sustainable strategy.",
+        "modal_history_sec1_bullet1": "<strong>GEN</strong> has various connotations, one of which relates to the biological foundation of health. In this sense, Study GEN Yoga is the first integrative well-being center in Castilla-La Mancha led by a pharmacist, Ana Isabel Meroño, a yoga instructor specialized in nutrition, sleep quality, and Eastern well-being disciplines. From your GENes to your emotions.",
+        "modal_history_sec1_bullet2": "Ana also manages Farmacia Q19, just a few steps away from Study GEN Yoga, meaning both spaces contribute to the health ecosystem concept—both preventive (GEN Yoga) and pharmacological (Q19)—with professional rigor and personalized care tailored to each client.",
+        "modal_history_sec1_p2": "These synergies contribute not only to individual well-being but also to the community, making the neighborhood and its surroundings a place with more opportunities and better services for your health.",
+        "modal_history_sec1_p3": "We believe that conventional medicine is essential, but not sufficient on its own. That is why we created a space where people can listen to themselves, care for themselves, and support each other consciously and actively. A process of well-being presence in time and spaces.",
+        "modal_history_sec1_p4": "Study GEN Yoga emerges as a reference that broadens the concept of well-being, both through its yoga services and its professionals (doctors, pharmacists, psychologists, physiotherapists, nutritionists), connecting GENerations. To do this, we promote personal and collective reGENeration—physical, mental, and emotional health—supporting your overall well-being through bodily experience, mindful awareness, and human connection.",
+        "modal_history_mision_title": "Mission",
+        "modal_history_mision_p1": "To support people in achieving their overall well-being through physical and spiritual practices, starting from yoga, using asanas, conscious breathing, music, meditation, and dialogue in a professional, human, and accessible space.",
+        "modal_history_mision_p2": "To provide personalized, multidisciplinary, and continuous care, broadening your preventive health horizons and connecting with you, your group, your neighborhood, your city, your land.",
+        "modal_history_vision_title": "Vision",
+        "modal_history_vision_p1": "To be an inclusive, interGENerational space that inspires trust and GENerates well-being, providing tools for self-care, empowering clients to overcome their limitations, and connecting GENerations and knowledge.",
+        "modal_history_vision_p2": "Study GEN Yoga aspires to offer full attention to users in synergy with Farmacia Q19, contributing to the personal and collective reGENeration of its members, clients, professionals, and management, making Albacete an active, attractive community committed to holistic health.",
+        "modal_history_value_title": "Value Proposition",
+        "modal_history_value_bullet1_title": "• Prevention and Integration:",
+        "modal_history_value_bullet1_desc": "combines yoga and conscious physical and spiritual practices with a rigorous approach based on clinical ethics and pharmacological evidence, such as SOMA Breathwork or therapeutic yoga, promoting real and responsible health.",
+        "modal_history_value_bullet1_sub": "To do this, it addresses co-morbidities that cause discomfort, pain, or disease, such as nutrition, physical and mental state, and emotional management.",
+        "modal_history_value_bullet2_title": "• Personalized Support:",
+        "modal_history_value_bullet2_desc": "Provides trust, safety, and respect through continuous individual processes for each person.",
+        "modal_history_value_bullet2_sub": "To do this, it offers clients various options and professionals that complement well-being lifecycle services.",
+        "modal_history_value_bullet3_title": "• Community and Continuity:",
+        "modal_history_value_bullet3_desc": "Strengthens the bond between the studio, the pharmacy, and the community, GENerating well-being, follow-ups, and a sense of belonging.",
+        "modal_history_value_bullet3_sub": "To do this, it offers digital resources, such as a unique mobile application, and in-person resources, such as care at GEN Yoga and Farmacia Q19, both in the same street, same neighborhood, same city, where diverse profiles and generational knowledge converge.",
+        "footer_legal": "Legal notice",
+        "footer_privacy": "Privacy Policy",
+        "profile_footer_legal": "Legal Notice",
+        "rgpd_table_title": "Basic Information on Data Protection",
+        "rgpd_finalidad_label": "Purpose",
+        "rgpd_finalidad_val": "Management of your private area, creation of client account",
+        "rgpd_legitimacion_label": "Legal basis",
+        "rgpd_legitimacion_val": "Pre-contractual relationship with the data subject.",
+        "rgpd_destinatarios_label": "Recipients",
+        "rgpd_destinatarios_val": "Controller of this website and hosting provider",
+        "rgpd_derechos_label": "Rights",
+        "rgpd_derechos_val": "You have the right to exercise your rights of access, rectification, erasure and other rights as explained in the privacy policy.",
+        "rgpd_info_adicional_label": "Additional info",
+        "rgpd_info_adicional_text": "You can consult additional information in the",
+        "rgpd_info_adicional_link": "“Privacy Policy” section",
+        "rgpd_checkbox_label": "I have read the legal information and accept the",
+        "rgpd_alert_required": "You must read the legal information and check the privacy policy acceptance box to create your account.",
+        "cookie_banner_text": "We use our own and third-party cookies for technical, analytical, and security purposes in accordance with our <a href=\"politica-privacidad.html\" style=\"color:#e06b53; text-decoration:underline; font-weight:600;\">Privacy Policy</a> and <a href=\"aviso-legal.html\" style=\"color:#e06b53; text-decoration:underline; font-weight:600;\">Legal Notice</a>. You can accept all cookies or reject non-essential ones.",
+        "cookie_accept": "Accept all",
+        "cookie_reject": "Reject non-essential",
+        "cancel_page_title": "Payment Cancelled",
+        "cancel_page_message": "It looks like the payment process was cancelled and no charge has been made. Don't worry, you can try again whenever you're ready.",
+        "nf_title": "Page not found",
+        "nf_message": "The page you are looking for does not exist or has moved. The link may be out of date, or the address may be misspelled.",
+        "nf_btn_home": "Back to home",
+        "nf_btn_rates": "See classes and rates",
+        "cancel_btn_rates": "Back to Rates",
+        "cancel_btn_profile": "Back to my Profile",
+        "cancel_btn_profile_go": "Go to my Profile",
+        "cancel_dest_profile": "your profile",
+        "cancel_dest_rates": "rates",
+        "cancel_redirect_to": "Redirecting you to {dest} in ",
+        "cancel_redirect_suffix": " seconds...",
+
+        // clases.html (Sessions list)
+        "classes_title": "Choose your sessions",
+        "classes_subtitle": "Discover our yoga styles",
+        "classes_card_vinyasa_title": "Power Vinyasa",
+        "classes_vinyasa_tagline": "Ready to flow with strength and energy?",
+        "classes_card_vinyasa_desc": "A dynamic, fluid and vigorous practice where each breath guides movement. Connect continuous postures (vinyasas) that develop muscular strength, balance, stamina and focus as your body moves to the rhythm of your own energy.",
+        "classes_card_hombres_title": "Alignment Yoga",
+        "classes_hombres_tagline": "Precise adjustment, strength and body awareness.",
+        "classes_card_hombres_desc": "A practice focused on precise adjustment, proper alignment, and functional anatomy. Adapted to each person's condition to deepen safely and mindfully in every asana, release tension, and cultivate presence and stability.",
+        "classes_card_alineacion_title": "Alignment Yoga",
+        "classes_alineacion_tagline": "Precise adjustment, strength and body awareness.",
+        "classes_card_alineacion_desc": "A practice focused on precise adjustment, proper alignment, and functional anatomy. Adapted to each person's condition to deepen safely and mindfully in every asana, release tension, and cultivate presence and stability.",
+        "classes_card_para_todos_title": "Yoga for Everyone",
+        "classes_para_todos_tagline": "Conscious alignment and tailored practice.",
+        "classes_card_para_todos_desc": "A balanced, accessible session tailored to any fitness level or experience. Based on mindful posture adjustments and precise alignment, it guides you to listen to your body, build progressive mobility and experience the deep benefits of every asana without strain.",
+        "classes_card_restaurativo_title": "Adapted Integral Yoga",
+        "classes_restaurativa_tagline": "Tuesday & Thursday 5:45 pm · Mindful and adapted practice.",
+        "classes_card_restaurativa_desc": "A complete, mindful and accessible practice combining asanas, guided breathwork and deep relaxation. Guided by Yanira on Tuesdays and Thursdays at 5:45 pm, tailored to each person's needs to build strength, mobility and wellbeing safely.",
+        "classes_cta_tagline": "Your journey starts here",
+        "classes_cta_title": "Don't know where<br>to start?",
+        "classes_cta_desc": "Come try your first session with no commitment. We will guide you to find the style and pace that connects with your energy.",
+        "classes_cta_btn": "Book my first class",
+        "classes_scroll_prompt": "See more classes",
+        "classes_scroll_arrow_text": "See more classes",
+        "classes_scroll_arrow_doubt": "Any questions?",
+        "classes_tab_vinyasa": "POWER VINYASA",
+        "classes_tab_hombres": "ALIGNMENT",
+        "classes_tab_alineacion": "ALIGNMENT",
+        "classes_tab_para_todos": "FOR EVERYONE",
+        "classes_tab_restaurativo": "ADAPTED INTEGRAL",
+        "classes_tab_talleres": "EVENTS",
+        "btn_cat_yoga": "Yoga Classes",
+        "btn_cat_consultas": "Consultations",
+        "btn_cat_talleres": "Events",
+        "classes_calendar_btn": "View weekly schedule",
+        "classes_consultas_calendar_btn": "Check availability",
+        "classes_talleres_calendar_btn": "View events calendar",
+        "classes_card_taller_int_title": "Intensive Workshops",
+        "classes_taller_int_tagline": "Deepening, practice and self-knowledge.",
+        "classes_card_taller_int_desc": "Dedicated immersive and intensive learning spaces to delve into asana, biomechanical alignment, philosophy, and conscious growth.",
+        "classes_card_masterclass_title": "Special Masterclasses",
+        "classes_masterclass_tagline": "Transformative experiences with guest teachers.",
+        "classes_card_masterclass_desc": "Master sessions and special masterclasses taught by seasoned teachers and renowned national and international guest instructors.",
+        "classes_card_salud_title": "Integrative Health & Well-being",
+        "classes_salud_tagline": "Holistic care: mind, body, and mindful habits.",
+        "classes_card_salud_desc": "Experiential workshops on integrative health, conscious nutrition, phytotherapy, applied Ayurveda, and group emotional regulation.",
+        "footer_address": "Calle San Carlos 2, Albacete",
+        "calendar_mode_classes": "Yoga Classes",
+        "calendar_mode_consultations": "Consultations",
+        "calendar_mode_workshops": "Events & Special Classes",
+        "calendar_spot_free": "Available",
+        "calendar_spot_occupied": "Occupied",
+        "calendar_book_consultation": "Book consultation",
+
+        // tarifas.html (Pricing)
+        "rates_title": "Rates",
+        "rates_yoga_section_title": "Yoga classes and passes",
+        "rates_consultas_section_title": "Consultations and therapies",
+        "rates_talleres_section_title": "Workshops and events",
+        "rates_tab_yoga": "Classes",
+        "rates_tab_psy": "Consultations",
+        "rates_tab_workshops": "Events",
+        "rates_tab_types": "Rate types",
+        "rates_psy_item_individual_1": "Psychotherapeutic support (1st session)",
+        "rates_psy_item_individual_follow": "Psychotherapeutic support (follow-up)",
+        "rates_psy_item_couple_1": "Couples therapy (1st session)",
+        "rates_psy_item_couple_follow": "Couples therapy (follow-up)",
+        "rates_ayur_item_first": "First consultation",
+        "rates_ayur_item_follow": "Follow-up",
+        "rates_ayur_item_bond3": "Integrative Health Pass (3 sessions)",
+        "rates_ayur_item_bond6": "Integrative Health Pass (6 sessions)",
+        "rates_ayur_buy_btn_bond3": "Buy 3-session pass (€170)",
+        "rates_ayur_buy_btn_bond6": "Buy 6-session pass (€280)",
+        "rates_tab_offers": "Offers",
+        "rates_suelta_title": "Single class",
+        "rates_suelta_cat": "Yoga",
+        "rates_suelta_feat1": "1 yoga class",
+        "rates_suelta_feat2": "Book from your profile or reception",
+        "rates_suelta_feat3": "Valid for 60 calendar days after purchase",
+        "rates_selected_class_label": "Selected class",
+        "rates_selected_class_loading": "Checking the selected class...",
+        "rates_selected_class_unavailable": "The selected class is no longer available. You can buy a single class and choose another time.",
+        "rates_selected_class_teacher": "With {teacher}",
+        "rates_suelta_btn": "Buy class",
+        "rates_pack4_title": "4-class pack",
+        "rates_pack6_title": "6-class pack",
+        "rates_pack10_title": "10-class pack",
+        "rates_bono_inicial_title": "Starter Pass",
+        "rates_bono_inicial_cat": "4 classes / 30 days",
+        "rates_bono_inicial_feat1": "4 regular classes in 30 days (use at your own pace)",
+        "rates_bono_inicial_feat2": "Valid for regular yoga classes",
+        "rates_bono_inicial_feat3": "Valid for 30 days from purchase",
+        "rates_bono_inicial_btn": "Buy pass",
+        "rates_bono_mensual_title": "Monthly Pass",
+        "rates_bono_mensual_cat": "8 classes / 30 days",
+        "rates_bono_mensual_feat1": "8 regular classes in 30 days (use at your own pace)",
+        "rates_bono_mensual_feat2": "Valid for regular yoga classes",
+        "rates_bono_mensual_feat3": "Valid for 30 days from purchase",
+        "rates_bono_mensual_btn": "Buy pass",
+        "rates_pack_cat": "Flexible pass",
+        "rates_pack_validity": "60 days from purchase",
+        "rates_pack_regular": "Valid for non-special classes",
+        "rates_pack_profile": "Balance and expiry shown in your profile",
+        "rates_pack_online": "Includes access to Online classes",
+        "rates_pack_btn": "Buy pack",
+        "rates_mensual_badge": "★ Total freedom",
+        "rates_mensual_title": "Unlimited Pass",
+        "rates_mensual_cat": "UNLIMITED CLASSES / 30 DAYS",
+        "rates_mensual_feat1": "Unlimited regular classes in 30 days",
+        "rates_mensual_feat2": "1 special class during your 30 days",
+        "rates_mensual_feat3": "1 free guest pass during your 30 days",
+        "rates_mensual_feat4": "30% off the first nutrition or psychology consultation",
+        "rates_mensual_btn": "Buy pass",
+        "rates_per_month": "/30 days",
+        "rates_psy_title": "Psychology",
+        "rates_psy_cat": "Well-being and mental health with Miriam",
+        "rates_psy_sub": "Individual sessions, groups and workshops",
+        "rates_psy_desc": "Individual sessions (€75 1st / €65 foll.), Couples therapy (€120 1st / €100 foll.) and Group sessions (Self-Help Group & Therapeutic Group: €30 / 2h session).",
+        "rates_psy_sub1": "Psychotherapeutic Accompaniment",
+        "rates_psy_desc1": "First session: €75 · Following: €65",
+        "rates_psy_sub2": "Couples Therapy (2 people)",
+        "rates_psy_desc2": "First session: €120 · Following: €100",
+        "rates_psy_dur": "50 min",
+        "rates_psy_buy_btn_75": "Buy 1st session (€75)",
+        "rates_psy_buy_btn_65": "Buy follow-up session (€65)",
+        "rates_psy_buy_btn_120": "Buy 1st couple session (€120)",
+        "rates_psy_buy_btn_100": "Buy follow-up couple session (€100)",
+        "rates_psy_group_autoayuda_title": "🌱 Self-Help Group",
+        "rates_psy_group_autoayuda_desc": "Tuesdays 11:30 (Oct 27 & Nov 3) · 2 sessions/month · 2 h",
+        "rates_psy_group_autoayuda_focus": "Space focused on a specific theme with a shared goal.",
+        "rates_psy_group_autoayuda_badge": "30 € · 2 h",
+        "rates_psy_group_autoayuda_buy": "Buy Self-Help session (€30)",
+        "rates_psy_group_terapeutico_title": "🫂 Therapeutic Group",
+        "rates_psy_group_terapeutico_desc": "Wednesdays 11:30 (Oct 28 & Nov 4) · 2 sessions/month · 2 h",
+        "rates_psy_group_terapeutico_focus": "Closed, ongoing group exploring diverse themes with trust and connection.",
+        "rates_psy_group_terapeutico_badge": "30 € · 2 h",
+        "rates_psy_group_terapeutico_buy": "Buy Therapeutic session (€30)",
+        "rates_psy_contact_recep": "Sessions with Miriam",
+        "rates_psy_popup_info": "Psychotherapeutic accompaniment: 1st session €75, following €65 (50 min).\nCouples therapy: 1st session €120, following €100 (50 min).\nSelf-Help Group: Tuesdays 11:30 (Oct 6 & 20, 2 h) €30/session.\nTherapeutic Group: Wednesdays 11:30 (Oct 7 & 21, 2 h) €30/session.",
+        "rates_ayur_title": "Ayurveda",
+        "rates_ayur_cat": "Balance and holistic well-being with Silvia",
+        "rates_ayur_desc1": "Ayurvedic clinical history, dosha analysis, dietary recommendations, routines and lifestyle guidance. Phytotherapy if applicable.",
+        "rates_ayur_desc2": "We evaluate your progress and adapt Ayurvedic guidelines to consolidate your long-term balance.",
+        "rates_ayur_buy_btn_80": "Buy 1st consultation (€80)",
+        "rates_ayur_buy_btn_60": "Buy follow-up (€60)",
+        "rates_ayur_contact_recep": "Sessions with Silvia",
+        "rates_pni_title": "Health & Immune",
+        "rates_pni_cat": "PNI and integrative health with Isabel",
+        "rates_pni_sub1": "First PNI consultation",
+        "rates_pni_sub2": "PNI follow-up consultation",
+        "rates_pni_buy_btn_80": "Buy 1st consultation (€80)",
+        "rates_pni_buy_btn_60": "Buy follow-up (€60)",
+        "rates_pni_contact_recep": "Consultations with Isabel",
+        "rates_talleres_title": "Special Classes / Workshops",
+        "rates_talleres_cat": "Independent calendar",
+        "rates_talleres_desc": "One-off experiences kept separate from regular classes. The Unlimited Plan includes one special class in each 30-day period.",
+        "rates_talleres_contact_recep": "1 special class per month with the Unlimited Plan",
+        "rates_talleres_btn": "See upcoming dates",
+        "rates_welcome_badge": "★ 100% Free",
+        "rates_welcome_audience": "New students",
+        "rates_welcome_title": "Welcome Pass",
+        "rates_welcome_price_note": "no sign-up fee",
+        "rates_welcome_description": "Create your free account at GEN Yoga and enjoy your first Yoga class for free.",
+        "rates_welcome_yoga": "1 free regular Yoga class for new students",
+        "rates_welcome_consultation": "1 free regular Yoga class",
+        "rates_welcome_activation": "Easily redeem your voucher from your account",
+        "rates_welcome_create": "Create Account & Get Voucher (0 €)",
+        "rates_welcome_view_classes": "View available classes →",
+        "rates_intro_badge": "✨ Special Edition",
+        "rates_intro_eyebrow": "Meet our teachers · Limited dates",
+        "rates_intro_title": "Introductory Sessions",
+        "rates_intro_description": "Free introductory meetings and classes to meet each team professional in person:",
+        "rates_intro_angel_title": "Yoga with Ángel Javier",
+        "rates_intro_angel_desc": "Practice foundations, conscious breathing and alignment.",
+        "rates_intro_yanira_title": "Yoga with Yanira",
+        "rates_intro_yanira_desc": "Flow, joint mobility and mindful movement.",
+        "rates_intro_miriam_title": "Psychology with Miriam",
+        "rates_intro_miriam_desc": "Approach to emotional well-being and stress management.",
+        "rates_intro_silvia_title": "Yoga & Ayurveda with Silvia",
+        "rates_intro_silvia_desc": "Dosha balance, integrative health and self-care.",
+        "rates_intro_isabel_title": "PNI & Nutrition with Isabel",
+        "rates_intro_isabel_desc": "Metabolic health, rest and inflammatory modulation.",
+        "rates_intro_view_all": "View all introductory sessions →",
+        "rates_companion_eyebrow": "Shared practice and learning",
+        "rates_companion_title": "Yoga in Company",
+        "rates_companion_description": "Guided small group classes designed to share the mat with those who are part of your everyday life:",
+        "rates_companion_colleagues_title": "Work Colleagues",
+        "rates_companion_colleagues_tagline": "Disconnect from the workday routine and recharge together.",
+        "rates_view_schedule": "View schedule →",
+        "rates_companion_partner_title": "Couples",
+        "rates_companion_partner_tagline": "Sync breath and presence in a peaceful space.",
+        "rates_companion_child_title": "Parents & Children",
+        "rates_companion_child_tagline": "Mindful connection and movement across generations.",
+        "rates_companion_grandmother_title": "Grandparents & Grandchildren",
+        "rates_companion_grandmother_tagline": "Gentle mobility, complicity and mutual care.",
+        "nav_login_register": "Login / Register",
+        "nav_login_short": "Sign In",
+        "nav_register_short": "Register Free",
+        "nav_perfil_subtitle": "Login, bookings & passes",
+        "classes_consultas_calendar_btn": "View availability",
+        "calendar_mode_classes": "Yoga Classes",
+        "calendar_mode_consultations": "Consultations (Psychology / Nutrition)",
+        "calendar_week_nav": "Week navigation",
+        "calendar_mode_filter": "Filter calendar",
+        "calendar_filter_teacher": "Filter by professional",
+        "calendar_all_teachers": "All professionals",
+        "calendar_spot_free": "Free slot",
+        "calendar_spot_occupied": "Occupied",
+        "calendar_book_consultation": "Book consultation",
+        "calendar_loading_consultations": "Loading available consultations...",
+
+        "teachers_title": "Our Professionals",
+        "teachers_subtitle": "A team dedicated to guiding your path of holistic well-being",
+        "teachers_read_more": "Read more",
+        "teachers_read_less": "Read less",
+        "teachers_hero_our": "Our",
+        "teachers_hero_teachers": "Teachers",
+        "teachers_scroll_meet": "Meet them",
+        "teachers_no_category": "No teachers in this category.",
+        "teachers_fallback_spec": "GEN Yoga Teacher",
+        "teachers_view_card": "View profile of",
+        "teachers_upcoming_classes": "Upcoming classes",
+        "teachers_class_links_label": "Upcoming classes with",
+        "teachers_view_next_class": "View the next",
+        "teachers_aria_home": "Back to the home page",
+        "teachers_aria_list": "Teachers list",
+        "teachers_aria_filter": "Filter teachers by service",
+        "teachers_modal_close": "Close teacher profile",
+
+        // profile.html (Client Profile & Login)
+        "profile_slogan": "Your space for holistic well-being, physical health, and peace of mind.",
+        "profile_categories": "Yoga Classes • Psychology & Nutrition Consultations • Workshops",
+        "auth_welcome": "Welcome",
+        "auth_login_subtitle": "Access your account",
+        "auth_create_subtitle": "Join the community",
+        "auth_back_login": "← Back to Sign In",
+        "profile_title": "Clients Area",
+        "profile_desc": "Manage your classes, consultations, and well-being",
+        "profile_btn_logout": "Logout",
+        "login_card_title": "Sign In",
+        "login_email_label": "Email or Mobile Phone",
+        "login_identifier_placeholder": "your@email.com or 612345678",
+        "login_password_label": "Password",
+        "login_btn_submit": "Sign In &rarr;",
+        "login_no_account": "Don't have an account yet?",
+        "login_btn_register": "Register for free here",
+        "login_loading": "Signing in...",
+        "login_error_title": "Oops...",
+        "login_error_invalid": "Incorrect credentials. Check your email or phone and password.",
+        "login_error_retry": "Retry",
+        "login_error_forgot": "Forgot your password?",
+        "register_card_title": "Create Account",
+        "register_method_label": "Register with",
+        "register_method_email": "Email",
+        "register_method_phone": "Mobile Phone",
+        "register_name_label": "First Name",
+        "register_lastname_label": "Last Name",
+        "register_email_label": "Email",
+        "register_phone_label": "Mobile Phone (9 digits)",
+        "register_phone_placeholder": "E.g.: 612345678",
+        "register_phone_hint": "Enter your 9-digit mobile number. We will use it to identify you and send notifications.",
+        "register_phone_invalid": "Mobile phone number must have exactly 9 digits.",
+        "register_birth_label": "Date of Birth",
+        "register_birth_hint": "We use it privately to assign your welcome option.",
+        "register_password_label": "Password (min. 8 characters)",
+        "register_confirm_password_label": "Repeat Password",
+        "register_password_mismatch_title": "Passwords do not match",
+        "register_password_mismatch_text": "Make sure both passwords are exactly the same.",
+        "register_btn_submit": "Register &rarr;",
+        "register_has_account": "Already have an account?",
+        "register_btn_login": "Sign in here",
+        "register_welcome_bonus_title": "Automatic Welcome Pass",
+        "register_welcome_bonus_headline": "Your 1st Yoga class is 100% FREE (€0)!",
+        "register_welcome_bonus_desc": "Includes 1 free regular yoga class + 1 Psychology/PNI assessment when you sign up. Join now!",
+        "recover_step1_help": "Enter the email address or mobile phone number you originally used to create your account.",
+        "recover_identifier_label": "Email or Mobile Phone",
+        "recover_code_sent": "Code sent",
+        "recover_code_help": "Check your email and enter the code",
+        "recover_code_label": "6-digit code",
+        "recover_new_password_label": "New Password",
+        "recover_confirm_password_label": "Repeat New Password",
+        "recover_new_password_placeholder": "At least 8 characters",
+        "recover_confirm_password_placeholder": "Repeat the password",
+        "profile_edit_phone_label": "Mobile Phone",
+        "profile_tab_inicio": "HOME",
+        "profile_tab_horarios": "CLASSES",
+        "profile_tab_specials": "EVENTS",
+        "profile_specials_badge": "Unique experiences",
+        "profile_specials_title": "Events: Special Classes & Workshops",
+        "profile_specials_desc": "Activities independent of regular schedule. Special Classes are booked with Special Class Passes (1 free/month with Unlimited Plan or €20) and Workshops with individual booking.",
+        "profile_specials_unlimited": "VIEW UNLIMITED PLAN",
+        "profile_specials_empty": "There are no events scheduled yet.",
+        "profile_specials_empty_desc": "New events will appear here when they are published.",
+        "profile_tab_psicologia": "CONSULTATIONS",
+        "profile_tab_nutricion": "NUTRITION",
+        "profile_tab_profesores": "TEACHERS",
+        "profile_tab_configuracion": "Configuration",
+        "profile_tab_asistencias": "Attendance",
+        "profile_btn_edit_profile": "Edit profile",
+        "profile_saldos_label": "My balances",
+        "profile_saldos_heading": "My Passes & Balances",
+        "profile_saldos_subheading": "Check your active class packs, purchased unlimited months and free welcome bonuses.",
+        "profile_btn_guide_bonos": "How do passes work?",
+        "profile_saldos_info_title": "Your Passes & Balances",
+        "profile_saldos_info_intro": "At GEN Yoga, you have different types of balances for your practices and services:",
+        "profile_saldos_info_packs_title": "Class Packs (4 or 10 classes)",
+        "profile_saldos_info_packs_desc": "Balance from single classes or multi-class packs. Each credit lets you book 1 regular Yoga class. Expire 60 days from purchase. Closest to expiry are used first.",
+        "profile_saldos_info_unlimited_title": "Unlimited Pass (€90 / 30 days)",
+        "profile_saldos_info_unlimited_desc": "Unlimited access to all regular Yoga classes during the 30 days following purchase. Also includes 1 Special Class Pass and 1 Free Guest Pass during that 30-day period.",
+        "profile_saldos_info_free_class_title": "Welcome Pass (0 €)",
+        "profile_saldos_info_free_class_desc": "Complimentary welcome credit to book and enjoy your first Yoga session at zero cost.",
+        "profile_saldos_info_companion_title": "Companion Yoga Pass (0 €)",
+        "profile_saldos_info_companion_desc": "Special promotional pass to book Companion Yoga sessions (Friends, Couples, Mother & Daughter, Grandma & Grandchild) for 2 people at 0 €.",
+        "profile_saldos_info_free_consultation_title": "Free Welcome Consultations (0 €)",
+        "profile_saldos_info_free_consultation_desc": "Complimentary initial consultation session with our specialists (Psychology, Clinical PNI, or Nutrition/Ayurveda) to guide you.",
+        "profile_saldos_info_btn_rates": "View All Rates",
+        "profile_saldos_info_btn_close": "Got it",
+        "profile_tab_my_calendar": "My schedule",
+        "profile_tab_students_per_class": "Students per class",
+        "common_yoga": "Yoga",
+        "common_classes": "Classes",
+        "common_class": "Class",
+        "common_psychology": "Psychology",
+        "common_nutrition": "Nutrition",
+        "common_workshops": "Workshops",
+        "common_teacher": "Teacher",
+        "common_instructor": "Instructor",
+        "common_professional": "Professional",
+        "common_appointment": "Session",
+        "common_consultation": "Consultation",
+        "common_consultations": "Consultations",
+        "common_single_class": "Single class",
+        "common_single_classes": "Single classes",
+        "common_monthly_plan": "Unlimited Pass",
+        "common_monthly_plan_active": "Unlimited Pass Active",
+        "common_monthly_plan_inactive": "Unlimited Pass Inactive",
+        "common_inactive": "Inactive",
+        "profile_loading_classes": "Loading classes...",
+        "profile_loading_consultations": "Loading consultations...",
+        "profile_loading_nutrition": "Loading nutrition consultations...",
+        "profile_classes_bookings_calendar": "Classes and Bookings Calendar",
+        "profile_general_calendar": "General Calendar",
+        "profile_view_all_bookings": "View all bookings",
+        "profile_upcoming_title": "My Upcoming Appointments and Classes",
+        "profile_no_bookings_title": "You have no active bookings",
+        "profile_no_bookings_desc": "Use the Classes and Consultations tabs to schedule your bookings.",
+        "profile_no_bookings_date_title": "No bookings on this date",
+        "profile_no_bookings_date_desc": "You have no classes or consultations booked for the selected day.",
+        "profile_active_one": "active",
+        "profile_active_plural": "active",
+        "profile_legend_my_bookings": "Your bookings",
+        "profile_class_days": "Days with classes",
+        "profile_consultation_days_psychology": "Consultation days (Psychology):",
+        "profile_filter_isabel_pni": "Isabel (PNI)",
+        "profile_filter_miriam_psychology": "Miriam (Psychology)",
+        "profile_filter_groups_miriam": "Groups (Miriam)",
+        "profile_settings_title": "Profile Settings",
+        "profile_first_name": "First name",
+        "profile_last_name": "Last name",
+        "profile_mobile_phone_9": "Mobile Phone (9 digits)",
+        "profile_phone_placeholder": "e.g. 612 345 678",
+        "profile_birth_date": "Date of Birth",
+        "profile_danger_zone": "Danger Zone",
+        "profile_delete_account_permanently": "Permanently Delete Account",
+        "profile_save": "Save",
+        "profile_cancel_button": "Cancel",
+        "profile_name_required": "Name is required",
+        "profile_phone_9_digits": "Mobile phone must be exactly 9 numeric digits.",
+        "profile_saving_profile": "Saving profile...",
+        "profile_save_failed": "Could not save",
+        "profile_save_failed_desc": "Check the details and try again.",
+        "profile_updated": "Profile updated",
+        "profile_all_count": "All",
+        "profile_group_short": "Group",
+        "profile_group_session": "Group Session",
+        "profile_places_free": "places available",
+        "profile_consultation_individual": "Individual Consultation",
+        "profile_individual_short": "Individual",
+        "profile_consultation_double": "Double Consultation",
+        "profile_consultation_double_title": "Linked Double Consultation (both slots are booked together)",
+        "profile_consultation_double_title_short": "Linked Double Consultation",
+        "profile_professional_label": "Professional:",
+        "profile_notes_label": "Notes:",
+        "profile_view_classes_btn": "View Classes",
+        "profile_view_consultations_btn": "View Consultations",
+        "profile_footer_tagline": "A space dedicated to integral wellbeing, physical health and mental peace. <br> We take care of you from within.",
+        "profile_footer_rights": "© 2026 GEN Yoga • All rights reserved. • ",
+        "profile_footer_privacy": "Privacy Policy",
+        "profile_available_short": "left",
+        "profile_balance_classes": "Classes",
+        "profile_balance_special": "Special class",
+        "profile_balance_workshop": "Workshop",
+        "profile_balance_groups": "Groups",
+        "profile_balance_unlimited": "Unlimited",
+        "profile_balance_no_month": "No active month",
+        "profile_balance_next": "Next:",
+        "profile_balance_credit": "Credit",
+        "profile_balance_welcome": "Welcome",
+        "profile_packs_heading": "Your class packs",
+        "profile_class_credit_one": "class credit",
+        "profile_class_credit_plural": "class credits",
+        "profile_packs_tap_hint": "Tap to see each pass and its expiry date",
+        "profile_packs_consume_order": "When booking, the pass expiring soonest is always used first, so newer passes are preserved.",
+        "profile_extra_prefix": "Also:",
+        "profile_extra_suffix": "assigned extras.",
+        "profile_no_active_packs": "You have no active class passes.",
+        "profile_manage_billing_stripe": "View billing in Stripe",
+        "profile_change_card_cta": "Change payment card",
+        "profile_change_card_loading": "Opening secure card update...",
+        "profile_change_card_done_title": "Card updated!",
+        "profile_change_card_done_text": "Your new card is now saved in Stripe and will be used automatically for your upcoming renewals.",
+        "profile_change_card_error_title": "Could not open card update",
+        "profile_subscription_renewal_heading": "Automatic renewal (Stripe)",
+        "profile_subscription_cancelled_until": "Renewal cancelled: you keep access until {date}. No further charges will be made.",
+        "profile_subscription_reactivate_btn": "Reactivate renewal",
+        "profile_subscription_active_desc": "Your subscription renews automatically every month in Stripe. If you cancel, you keep access until the end of the already-paid period ({date}) and no further charges will be made.",
+        "profile_subscription_cancel_btn": "Cancel automatic renewal",
+        "profile_subscription_check_btn": "Check if I have a Stripe subscription",
+        "profile_subscription_section": "Subscription and renewal",
+        "profile_subscription_none_short": "You have no active recurring subscription. Your passes are one-time payments: nothing is charged automatically when they expire.",
+        "profile_subscription_active_short": "You have a subscription that renews automatically in Stripe ({date}). You can cancel it whenever you want.",
+        "profile_subscription_cancelled_short": "Renewal cancelled. You keep access until {date} and no further charges will be made.",
+        "profile_subscription_cancel_cta": "Cancel subscription",
+        "profile_subscription_reactivate_cta": "Reactivate subscription",
+        "profile_subscription_check_cta": "Check my subscription in Stripe",
+        "profile_subscription_onetime_desc": "This pass is a one-time payment: it is paid until {date} and no automatic charge will be made in Stripe when it expires. If you had an older recurring subscription, you can cancel it here.",
+        "profile_sub_cancel_confirm_title": "Cancel automatic renewal?",
+        "profile_sub_cancel_confirm_text": "Automatic renewal of your subscription will be cancelled in Stripe. You lose no days: you keep access until the end of the already-paid period and no further charges will be made afterwards. Your one-time passes are not affected.",
+        "profile_sub_reactivate_confirm_title": "Reactivate automatic renewal?",
+        "profile_sub_reactivate_confirm_text": "Your subscription will renew automatically every month in Stripe until you cancel it. The next charge will be made at the end of the current period.",
+        "profile_sub_cancel_done_title": "Renewal cancelled",
+        "profile_sub_cancel_done_text": "Stripe will no longer renew your subscription. You keep access until {date}.",
+        "profile_sub_cancel_done_nodate": "Stripe will no longer renew your subscription. No further charges will be made.",
+        "profile_sub_reactivate_done_title": "Renewal reactivated",
+        "profile_sub_reactivate_done_text": "Your subscription will renew automatically every month in Stripe. You can cancel it any time from your profile.",
+        "profile_sub_none_title": "No automatic charges",
+        "profile_sub_none_text": "You have no active recurring subscription in Stripe. Your current pass is a one-time payment: it is already paid and no charge will be made when it expires. There is nothing to cancel.",
+        "profile_sub_error_title": "Could not manage your renewal",
+        "profile_sub_unavailable_text": "Automatic cancellation is not available yet. Write to us and we will cancel it for you in Stripe, or check “View billing in Stripe”.",
+        "profile_sub_loading": "Managing your renewal in Stripe…",
+        "profile_auto_renew_heading": "Automatic pass renewal",
+        "profile_auto_renew_desc_on": "Your passes can renew automatically. If you prefer to pay for each pass manually, turn this off: none of your passes will renew on their own, now or on future purchases.",
+        "profile_auto_renew_desc_off": "You have auto-renewal turned off: none of your passes will renew on their own, neither the current one nor any you buy in the future. You can turn it back on whenever you want.",
+        "profile_auto_renew_disable_btn": "Turn off auto-renewal",
+        "profile_auto_renew_enable_btn": "Turn on auto-renewal",
+        "profile_auto_renew_confirm_disable_title": "Turn off pass auto-renewal?",
+        "profile_auto_renew_confirm_disable_text": "None of your passes will renew automatically, neither the current one nor any you buy in the future. If you have a recurring Stripe subscription, it will be cancelled at the end of the already-paid period and you will keep access until then.",
+        "profile_auto_renew_confirm_enable_title": "Turn on pass auto-renewal?",
+        "profile_auto_renew_confirm_enable_text": "Your passes will be able to renew automatically. This preference applies to all your passes, current and future.",
+        "profile_auto_renew_done_title": "Preference updated",
+        "profile_auto_renew_done_on": "Auto-renewal for your passes is now on for all your passes, current and future.",
+        "profile_auto_renew_done_off": "Auto-renewal for your passes is now off: none of your passes will renew on their own.",
+        "profile_bono_aviso_titulo": "You already have an active pass",
+        "profile_bono_aviso_hasta": "active until {date}",
+        "profile_bono_aviso_activo": "active",
+        "profile_bono_aviso_renueva": "Your pass renews automatically on {date}.",
+        "profile_bono_aviso_renovacion_cancelada": "Automatic renewal cancelled: you keep access until {date}.",
+        "profile_bono_aviso_clases": "You also have {count} classes available in your passes.",
+        "profile_bono_aviso_no_bloquea": "You can still buy another pass if you want; this notice is just informative.",
+        "profile_bono_aviso_desactivar_renovacion": "If your automatic renewal overlaps this pass, we will turn it off so you are not charged twice. You keep access until the date already paid.",
+        "profile_bono_agotado_titulo": "You have used up your {plan}",
+        "profile_bono_agotado_texto": "You have used all {count} classes of this pass. If you want to keep practising, you can buy another pass whenever you want.",
+        "profile_bono_agotado_comprar": "Buy another pass",
+        "profile_bono_agotado_luego": "Later",
+        "profile_pack_single": "Single class",
+        "profile_pack_4": "Pack of 4",
+        "profile_pack_6": "Pack of 6",
+        "profile_pack_10": "Pack of 10",
+        "profile_pack_center": "Studio pass",
+        "profile_pack_default_label": "Class pass",
+        "profile_pack_expires": "Expires",
+        "profile_pack_bought": "Purchased",
+        "profile_pack_used_of": "used of",
+        "profile_pack_used_aria": "Classes used",
+        "profile_pack_available": "available",
+        "profile_pack_consumes_first": "· used first",
+        "profile_bonus_count_one": "1 pass",
+        "profile_bonus_count_plural": "passes",
+        "profile_expiry_nearest": " · nearest expires ",
+        "profile_days_one": "day",
+        "profile_days_plural": "days",
+        "profile_special_badge": "Special Class Pass",
+        "profile_special_available_month": "available this month",
+        "profile_special_desc": "To book Special Classes. 1 free/month with the Unlimited Pass or buy passes for €20.",
+        "profile_special_none": "No special passes this month.",
+        "profile_buy_special": "Buy Special (€20)",
+        "profile_bono_inicial_badge": "Starter Pass · 4 classes / 30 days",
+        "profile_bono_inicial_price": "€40 / 30 days",
+        "profile_bono_inicial_desc": "4 regular classes during the 30 days following purchase to use at your own pace.",
+        "profile_buy_bono_inicial": "Buy Starter Pass (€40)",
+        "profile_balance_bono_inicial": "Starter Pass",
+        "profile_bono_inicial_status_active": "Active now",
+        "profile_bono_inicial_status_future": "Purchased · upcoming",
+        "profile_bono_inicial_status_ended": "Finished",
+        "profile_bono_inicial_status_exhausted": "Exhausted",
+        "profile_bono_inicial_benefit_classes": "4 regular classes in 30 days",
+        "profile_bono_inicial_none": "You have not purchased any Starter Pass yet.",
+        "profile_sign_in_bono_inicial": "You must sign in to purchase the Starter Pass.",
+        "profile_choose_bono_inicial_month": "Starter Pass (€40)",
+        "profile_bono_inicial_one_time": "It is a one-time payment of",
+        "profile_bono_inicial_month_range": "The pass activates immediately upon purchase and is valid for 30 calendar days.",
+        "profile_bono_inicial_month_aria": "30-day period of the Starter Pass",
+        "profile_bono_inicial_includes": "Includes 4 regular classes during those 30 days to use as you wish.",
+        "profile_bono_mensual_badge": "Monthly Pass · 8 classes / 30 days",
+        "profile_bono_mensual_price": "€65 / 30 days",
+        "profile_bono_mensual_desc": "8 regular classes during the 30 days following purchase to use at your own pace.",
+        "profile_buy_bono_mensual": "Buy Monthly Pass (€65)",
+        "profile_balance_bono_mensual": "Monthly Pass",
+        "profile_bono_mensual_status_active": "Active now",
+        "profile_bono_mensual_status_future": "Purchased · upcoming",
+        "profile_bono_mensual_status_ended": "Finished",
+        "profile_bono_mensual_status_exhausted": "Exhausted",
+        "profile_bono_status_exhausted_hint": "You have used all the classes on this pass. Renew it to keep booking.",
+        "profile_bono_renew_button": "Renew pass",
+        "profile_bono_card_title_exhausted": "{plan} exhausted: {month} · Tap for details and renewal",
+        "profile_bono_mensual_benefit_classes": "8 regular classes in 30 days",
+        "profile_bono_mensual_none": "You have not purchased any Monthly Pass yet.",
+        "profile_sign_in_bono_mensual": "You must sign in to purchase the Monthly Pass.",
+        "profile_choose_bono_mensual_month": "Monthly Pass (€65)",
+        "profile_bono_mensual_one_time": "It is a one-time payment of",
+        "profile_bono_mensual_month_range": "The pass activates immediately upon purchase and is valid for 30 calendar days.",
+        "profile_bono_mensual_month_aria": "30-day period of the Monthly Pass",
+        "profile_bono_mensual_includes": "Includes 8 regular classes during those 30 days to use as you wish.",
+        "profile_bono_recurring": "30-day pass",
+        "profile_no_month": "No period",
+        "profile_choose_recurring_aria": "Choose a pass option (Starter, Monthly or Unlimited)",
+        "profile_choose_recurring_title": "Pass Options",
+        "profile_choose_recurring_hint": "Choose your pass option to enjoy during the 30 days following purchase:",
+        "profile_have_monthly_bono": "You already have an active pass",
+        "profile_view_my_weeks": "View my classes",
+        "profile_bono_inicial_short_desc": "4 regular classes to use in 30 days",
+        "profile_bono_mensual_short_desc": "8 regular classes to use in 30 days",
+        "profile_bono_ilimitado_short_desc": "Unlimited classes + 1 special + 1 guest in 30 days",
+        "profile_per_month_short": "/30 days",
+        "profile_month_day_left": "1 day left",
+        "profile_month_days_left": "{days} days left",
+        "profile_week_breakdown": "Weekly Breakdown",
+        "profile_weeks_available_title": "Weeks with Available Classes",
+        "profile_weeks_used_title": "Booked Classes / Used Weeks",
+        "profile_week_label": "Week",
+        "profile_unlimited_access": "Unlimited access",
+        "profile_week_quota_one": "{remaining} of {max} class available",
+        "profile_week_quota_other": "{remaining} of {max} classes available",
+        "profile_book_button": "Book",
+        "profile_book_class_calendar_title": "Book a class in the calendar",
+        "profile_week_full_badge": "Week Used (Quota Full)",
+        "profile_week_booked_badge_one": "{used} booked · {remaining} available",
+        "profile_week_booked_badge_other": "{used} booked · {remaining} available",
+        "profile_all_weeks_used": "You have used all the classes for every week of this month.",
+        "profile_no_bookings_month": "You have not booked any classes this month yet. All your weeks are available!",
+        "profile_weeks_free_one": "{count} week available",
+        "profile_weeks_free_other": "{count} weeks available",
+        "profile_classes_booked_one": "{count} class booked",
+        "profile_classes_booked_other": "{count} classes booked",
+        "profile_go_calendar_and_book": "Go to Calendar and Book",
+        "profile_close_button": "Close",
+        "profile_active_status": "Active",
+        "profile_upcoming_status": "Upcoming",
+        "profile_ends_on": "Ends on {date}",
+        "profile_view_weeks": "View weeks",
+        "profile_change_month_short": "Change month",
+        "profile_this_week": "This week of the month",
+        "profile_with_teacher": "with",
+        "profile_at_time": "at",
+        "profile_default_yoga_class": "Yoga Class",
+        "profile_monthly_classes_week_desc": "8 regular classes during your 30 days",
+        "profile_initial_classes_week_desc": "4 regular classes during your 30 days",
+        "profile_month_error": "Wrong month?",
+        "profile_change_to_other_month": "Change to another month",
+        "profile_change_month_title": "Change pass month",
+        "profile_change_month_bono_unlimited": "Unlimited Pass (€90)",
+        "profile_change_month_bono_mensual": "Monthly Pass (€65)",
+        "profile_change_month_bono_inicial": "Starter Pass (€40)",
+        "profile_bono_started_title": "Pass already started",
+        "profile_bono_started_text_one": "You have already used {count} class in {month} with this pass. Once classes have been used, it cannot be moved to another month.",
+        "profile_bono_started_text_other": "You have already used {count} classes in {month} with this pass. Once classes have been used, it cannot be moved to another month.",
+        "profile_no_months_available_title": "No months available",
+        "profile_no_months_available_text": "You already have this pass for every month available to switch to.",
+        "profile_change_month_no_classes": "You have not used any classes in {month}.",
+        "profile_change_month_select": "Select the new month you want to move your {bono} to:",
+        "profile_change_month_note": "Your pass will be moved to the selected month immediately with all its benefits intact.",
+        "profile_confirm_change": "Confirm change",
+        "profile_changing_month": "Changing month...",
+        "profile_changing_month_text": "Updating your pass to the selected month.",
+        "profile_bono_month_changed_title": "Pass month changed",
+        "profile_bono_month_changed_text": "Your pass has been successfully moved to {month}.",
+        "profile_reason_label": "Reason:",
+        "profile_error_title": "Error",
+        "profile_change_month_error": "The month could not be changed right now.",
+        "profile_month_not_available_title": "Month not available",
+        "profile_month_not_available_text": "Once the month has passed, passes for previous months can no longer be purchased.",
+        "profile_unlimited_month_covered_title": "Month already covered by Unlimited Pass",
+        "profile_unlimited_month_covered_text": "You already have the Unlimited Pass (€90) for {month}, which gives you unlimited regular classes.",
+        "profile_add_extra_bono_unlimited_title": "Upgrade to Unlimited Pass?",
+        "profile_add_extra_bono_unlimited_warning": "When you purchase the Unlimited Pass (€90), you will have unlimited regular classes, 1 special class and 1 guest pass during the whole period.",
+        "profile_add_extra_bono_text": "You currently have {bonos} for {month}.",
+        "profile_continue_to_payment_question": "Do you want to continue to the secure payment gateway?",
+        "profile_yes_continue_payment": "Yes, continue to payment",
+        "profile_already_unlimited_title": "You already have the Unlimited Pass",
+        "profile_already_unlimited_text": "You already have the Unlimited Pass (€90) for {month}, which gives you unlimited regular classes. You do not need additional passes for this period.",
+        "profile_add_extra_bono_inicial_title": "Add another Starter Pass?",
+        "profile_add_extra_bono_inicial_warning": "When you purchase the Starter Pass (€40), you will add 4 more classes to your quota for that period.",
+        "profile_add_extra_bono_mensual_title": "Add another Monthly Pass?",
+        "profile_add_extra_bono_mensual_warning": "When you purchase the Monthly Pass (€65), you will add 8 more classes to your quota for that period.",
+        "profile_option_unlimited_already": "already purchased (Unlimited Pass)",
+        "profile_option_active_plans": "active ({plans})",
+        "profile_option_unlimited_infinite": "you already have the Unlimited Pass (unlimited classes)",
+        "profile_option_already_plans": "you already have {plans}",
+        "profile_months_all_covered_unlimited": "You already have the Unlimited Pass (€90) for every month available for advance purchase.",
+        "profile_flat_rate_monthly": "Pass Options",
+        "profile_recurring_bono_title": "Yoga Passes (30 days)",
+        "profile_recurring_bono_desc": "Enjoy classes with full flexibility during 30 days from purchase. Choose the option that best suits your pace:",
+        "profile_month_tab_initial": "Starter",
+        "profile_month_tab_monthly": "Monthly",
+        "profile_month_tab_unlimited": "Unlimited",
+        "profile_one_class_week_short": "4 cl / 30d",
+        "profile_two_classes_week_short": "8 cl / 30d",
+        "profile_all_included_short": "All incl.",
+        "profile_choose_bono_modal_cta": "Choose pass type",
+        "profile_no_monthly_bonos": "You have no active 30-day passes.",
+        "profile_no_active_packs": "You have no active class packs.",
+        "profile_welcome_bonus_no_expiry": "1 free class · no expiry date",
+        "profile_single_class_balance": "Single Class Balance",
+        "profile_single_class_balance_desc": "Individual classes available in your account",
+        "profile_view_bonos_expiry_title": "View each of my passes and their expiry date",
+        "profile_special_classes_available_one": "{count} special class available",
+        "profile_special_classes_available_other": "{count} special classes available",
+        "profile_buy_special_bono": "Buy Special Class Pass",
+        "profile_view_book_workshops_title": "View and book themed workshops",
+        "profile_my_bonos_expiry_title": "My passes and expiry",
+        "profile_balance_available_one": "{count} class balance/pack available",
+        "profile_balance_available_other": "{count} classes balance/pack available",
+        "profile_booking_priority_note": "When booking, the highest active monthly plan is always prioritized, followed by packs in order of expiry.",
+        "profile_monthly_unlimited_block": "1. 30-Day & Unlimited Passes",
+        "profile_priority_one": "Priority #1 when booking",
+        "profile_packs_block": "2. Class Packs",
+        "profile_fefo_note": "Used by expiry (FEFO)",
+        "profile_fefo_help": "When booking, the pack that expires first is always used, keeping the newest ones.",
+        "profile_singles_block": "3. Single Classes & Other Passes",
+        "profile_special_block": "4. Special Class Pass",
+        "profile_no_special_bonos": "You have no active special class passes.",
+        "profile_bono_count_one": "{count} pass",
+        "profile_bono_count_other": "{count} passes",
+        "profile_buy_more_bonos": "Buy more passes",
+        "profile_metal_gold_price": "Unlimited · €90",
+        "profile_metal_silver_price": "Silver · €65",
+        "profile_metal_bronze_price": "Bronze · €40",
+        "profile_see_or_buy_other_bono": "View or purchase another pass type (Starter, Monthly or Unlimited)",
+        "profile_unlimited_includes_short": "Unlimited regular classes · Includes 1 free special class and 1 guest.",
+        "profile_active_bonos_count": "{count} active passes",
+        "profile_unlimited_rate_label": "Unlimited rate",
+        "profile_total_weekly_quota": "{total} classes in total",
+        "profile_total_monthly_quota": "{total} classes in 30 days",
+        "profile_week_consumption": "Used this period: {used} / {total} classes (priority: Monthly Pass first, then Starter Pass).",
+        "profile_month_consumption": "Used this period: {used} / {total} classes (priority: Monthly Pass first, then Starter Pass).",
+        "profile_explanation_inicial": "Your Starter Pass (€40) includes 4 regular classes during your 30-day validity to use at your own pace, with no weekly limits.",
+        "profile_explanation_mensual": "Your Monthly Pass (€65) includes 8 regular classes during your 30-day validity to use at your own pace, with no weekly limits.",
+        "profile_explanation_ilimitado": "Your Unlimited Pass (€90) includes unlimited regular classes + 1 free special class and 1 guest during your 30-day validity.",
+        "profile_card_title_inicial": "Active Starter Pass: {month} (4 cl / 30d) · Click to view breakdown",
+        "profile_card_title_mensual": "Active Monthly Pass: {month} (8 cl / 30d) · Click to view breakdown",
+        "profile_card_title_ilimitado": "Active Unlimited Pass: {month} · Click to view breakdown",
+        "profile_sign_in_week_breakdown": "You must sign in to view your pass breakdown.",
+        "profile_purchase_processing_title": "Purchase being processed",
+        "profile_purchase_processing_text": "Payment is confirmed, but the pack does not appear in your profile yet. Reload in a few seconds; we will keep the pending class.",
+        "profile_need_bono_pack_title": "You need a pass or pack",
+        "profile_weekly_quota_reached_title": "30-day quota reached",
+        "profile_monthly_quota_reached_title": "30-day quota reached",
+        "profile_weekly_quota_combined_text": "You have already booked the maximum combined quota of {limit} classes allowed by your passes for this 30-day period.<br><br>To book additional classes, you can purchase a single class (€15) or a class pack.",
+        "profile_weekly_quota_single_text": "You have already booked the maximum quota of {limit} classes for this 30-day period allowed by your {plan}.<br><br>To book additional classes, you can purchase a single class (€15) or a class pack.",
+        "profile_plan_initial_week": "Starter Pass (4 classes / 30 days)",
+        "profile_plan_monthly_week": "Monthly Pass (8 classes / 30 days)",
+        "profile_free_session_no_bono_text": "You do not have an active free-class pass or a class pack.<br><br>Choose an option to confirm your spot.",
+        "profile_no_classes_for_booking_text": "You do not have any classes available for this booking.<br><br>Choose a <strong>single class</strong>, a <strong>4 or 10 class pack</strong>, or a 30-day pass to book this time slot.",
+        "profile_view_rates_packs": "View rates and packs",
+        "profile_two_classes_week_long": "8 classes in 30 days",
+        "profile_one_class_week_long": "4 classes in 30 days",
+        "profile_combined_weekly_quota_detail": "Combined 30-day quota: class {used} of {total}.",
+        "profile_combined_plans_desc": "your passes ({limit} classes in 30 days combined)",
+        "profile_single_plan_desc": "your {plan} ({limit} classes in 30 days)",
+        "profile_weekly_quota_completed_text": "You have completed the quota for <b>{plan}</b>.<br><br>Do you want to book this additional class using <b>1 credit from your class pack</b>?",
+        "profile_unlimited_badge": "Unlimited Pass · 30 days",
+        "profile_unlimited_price": "€90 / 30 days",
+        "profile_unlimited_discount_available": "30% off first consultation",
+        "profile_unlimited_discount_used": "Consultation discount used",
+        "profile_buy_unlimited_month": "Buy Unlimited Pass (€90)",
+        "profile_unlimited_status_active": "Active now",
+        "profile_unlimited_status_future": "Purchased · upcoming",
+        "profile_unlimited_status_ended": "Ended",
+        "profile_unlimited_previous": " · previous",
+        "profile_period_from": "From",
+        "profile_period_to": "to",
+        "profile_unlimited_progress": "of the month elapsed",
+        "profile_unlimited_period_done": "Calendar period completed",
+        "profile_unlimited_starts": "Time will start on the first day of the month.",
+        "profile_unlimited_aria_progress": "Elapsed time in month",
+        "profile_unlimited_benefit_classes": "Unlimited regular classes",
+        "profile_unlimited_benefit_special_available": "Special available",
+        "profile_unlimited_benefit_special_used": "Special used",
+        "profile_unlimited_benefit_guest_available": "Guest available",
+        "profile_unlimited_benefit_guest_used": "Guest used",
+        "profile_unlimited_none": "You have not bought any unlimited month yet.",
+        "profile_promos_heading": "Promotions & Offers",
+        "profile_welcome_bonus_title": "Welcome Pass",
+        "profile_welcome_bonus_desc": "Enjoy your free welcome class at any regular time.",
+        "profile_welcome_bonus_badge": "🎁 Pass Available",
+        "profile_welcome_bonus_item": "🧘 Welcome Pass (1 Regular Class · €0)",
+        "profile_welcome_bonus_item_desc": "Valid for any regular yoga class in the week (excludes workshops and specials).",
+        "profile_view_schedule_book": "View Schedule and Book",
+        "profile_consultations_groups_heading": "Consultations & Groups",
+        "profile_consultations_sessions": "session",
+        "profile_consultations_sessions_plural": "sessions",
+        "profile_consultations_available_list": "Sessions available in your account:",
+        "profile_consultations_psychology_line": "of Psychology / PNI",
+        "profile_consultations_nutrition_line": "of Nutrition / Ayurveda",
+        "profile_consultations_groups_line": "of Groups (Self-help / Therapeutic)",
+        "profile_book_available_appointment": "Book Available Appointment (€0)",
+        "profile_schedule_title": "Book your practice",
+        "profile_schedule_desc": "Find the perfect balance between body and mind. Choose your class and get ready to disconnect.",
+        "profile_filter_teacher": "Teacher",
+        "profile_filter_type": "Yoga Type",
+        "profile_filter_schedule": "Schedule",
+        "profile_filter_availability": "Availability",
+        "profile_filter_all_teachers": "All teachers",
+        "profile_filter_all_types": "All types",
+        "profile_filter_any_time": "Any time",
+        "profile_filter_morning": "Morning (07:00 - 12:00)",
+        "profile_filter_midday": "Midday (12:00 - 16:00)",
+        "profile_filter_afternoon": "Afternoon (16:00 - 20:00)",
+        "profile_filter_evening": "Evening (20:00 - 23:00)",
+        "profile_filter_all_classes": "All classes",
+        "profile_filter_free_spots": "With free spots",
+        "profile_filter_full_classes": "Full classes",
+        "profile_no_balance_title": "No class credits available",
+        "profile_no_balance_desc": "Buy a single class, a monthly pass or a pack of 4 or 10 classes to book your next session.",
+        "profile_directions": "Directions",
+        "profile_no_classes_available": "No classes available",
+        "profile_no_classes_available_desc": "We are planning next week. Check back soon.",
+        "profile_select_day": "Select a day",
+        "profile_view_all_classes": "View all classes",
+        "profile_no_matching_classes": "No classes match the filters",
+        "profile_reset_filters": "Reset filters",
+        "profile_assign": "ASSIGN",
+        "profile_cancel": "CANCEL",
+        "profile_full": "Full",
+        "profile_unavailable": "Unavailable",
+        "profile_no_balance": "No Balance",
+        "profile_buy_extra_credit": "Buy extra credit 15€",
+        "profile_buy_extra_credit_short": "Pay 15€",
+        "profile_book": "BOOK",
+        "profile_today": "TODAY",
+        "profile_class_count_one": "class",
+        "profile_class_count_plural": "classes",
+        "common_appointments": "Sessions",
+        "profile_booking_available": "Booking Available",
+        "profile_booking_closed": "Booking Closed",
+        "profile_booking_closed_upper": "BOOKING CLOSED",
+        "profile_finished": "Finished",
+        "profile_finished_upper": "FINISHED",
+        "profile_your_spot_reserved": "Your Spot Booked",
+        "profile_book_with_special_pass": "BOOK WITH SPECIAL PASS",
+        "profile_buy_special_pass_20": "BUY SPECIAL PASS (€20)",
+        "profile_buy_special_pass_for": "Buy pass for",
+        "profile_price_20_suffix": "for €20",
+        "profile_book_with_pass_credit": "BOOK WITH PASS / CREDIT (€0)",
+        "profile_book_place_price": "BOOK PLACE",
+        "profile_book_free": "BOOK FREE (€0)",
+        "profile_book_group_balance": "BOOK GROUP (BALANCE €0)",
+        "profile_book_session_balance": "BOOK SESSION (BALANCE €0)",
+        "profile_book_special_one": "BOOK (1 SPECIAL)",
+        "profile_book_special_price": "BOOK (€20 / UNLIMITED)",
+        "profile_book_credit": "BOOK (CREDIT €0)",
+        "profile_buy_and_book": "BUY AND BOOK",
+        "profile_occupied": "Occupied",
+        "profile_special_class": "Special Class",
+        "profile_special_short": "Special",
+        "profile_workshop_singular": "Workshop",
+        "profile_individual_place": "Individual Spot",
+        "profile_free_session_badge": "Free Session (€0) · No Pass",
+        "profile_free_session_short": "Free Session (€0)",
+        "profile_counter_payment": "In-studio payment",
+        "profile_events_all": "All",
+        "common_special_classes": "Special Classes",
+        "profile_places": "spots",
+        "profile_view_attendees": "View attendees",
+        "profile_book_group": "GROUP",
+        "profile_book_appointment_upper": "SESSION",
+        "profile_your_spot": "Your Spot",
+        "profile_capacity": "Capacity",
+        "profile_request": "Request",
+        "profile_request_activation": "Request activation",
+        "profile_manage_billing": "Manage subscription and billing",
+        "profile_week_short": "Week",
+        "profile_month_short": "Month",
+        "profile_expires": "Expires",
+        "profile_mental_wellbeing": "Mental Well-being",
+        "profile_nutritional_wellbeing": "Nutritional Well-being",
+        "profile_psychology_title": "Psychology Consultations",
+        "profile_psychology_desc": "Book your psychotherapeutic accompaniment or couples therapy consultations with our expert team.",
+        "profile_nutrition_title": "Nutrition Consultations",
+        "profile_nutrition_desc": "Improve your eating habits and well-being with personalized guidance from our nutrition team.",
+        "profile_calendar_consultations": "Consultations Calendar",
+        "profile_calendar_nutrition": "Nutrition Calendar",
+        "profile_view_all_consultations": "View all consultations",
+        "profile_no_consultations_available": "No consultations available",
+        "profile_no_consultations_available_desc": "There is currently no availability configured for consultations. Check back soon.",
+        "profile_no_nutrition_available": "No nutrition consultations available",
+        "profile_no_nutrition_available_desc": "There is currently no availability configured for nutrition consultations. Check back soon.",
+        "profile_no_consultations_date": "No consultations on this date",
+        "profile_no_nutrition_date": "No nutrition consultations on this date",
+        "profile_view_all": "View all",
+        "profile_filter_consultation_type": "Consultations",
+        "profile_filter_all_consultations": "All consultations",
+        "profile_filter_my_booked_consultations": "My booked consultations",
+        "profile_filter_available_consultations": "Available",
+        "profile_no_booked_consultations": "No booked consultations",
+        "profile_no_booked_consultations_desc": "You have no consultations booked at this time.",
+        "profile_individual_booking_one": "Individual Booking (1 spot)",
+        "profile_no_individual_consultations": "No individual consultations this month",
+        "profile_no_individual_consultations_desc": "There are currently no available slots for individual consultations this month.",
+        "profile_no_intro_isabel": "No introductory sessions with Isabel",
+        "profile_no_intro_isabel_desc": "There are currently no introductory sessions scheduled with Isabel (PNI) this month.",
+        "profile_view_isabel_consultations": "View all Isabel's consultations",
+        "profile_no_intro_miriam": "No introductory sessions with Miriam",
+        "profile_no_intro_miriam_desc": "There are currently no introductory sessions scheduled with Miriam (Psychology) this month.",
+        "profile_view_miriam_consultations": "View all Miriam's consultations",
+        "profile_no_isabel": "No consultations available with Isabel",
+        "profile_no_isabel_desc": "There are currently no available slots for consultations with Isabel (PNI) this month.",
+        "profile_no_miriam": "No consultations available with Miriam",
+        "profile_no_miriam_desc": "There are currently no available slots for consultations with Miriam (Psychology) this month.",
+        "profile_no_group_sessions": "No group sessions this month",
+        "profile_no_group_sessions_desc": "There are currently no Self-Help Group or Therapeutic Group sessions scheduled for this month.",
+        "profile_no_intro_sessions": "No introductory sessions",
+        "profile_no_intro_psych_desc": "There are currently no introductory psychology sessions available.",
+        "profile_no_intro_nutrition_desc": "There are currently no introductory nutrition/PNI sessions available.",
+        "profile_no_events_assigned": "You have no events assigned to your name at this time.",
+        "profile_no_special_classes_filter": "No special classes scheduled for this filter.",
+        "profile_no_workshops_filter": "No workshops scheduled for this filter.",
+        "profile_no_events_filter": "No events scheduled yet.",
+        "profile_no_classes_month": "No classes scheduled in",
+        "profile_no_classes_month_or": "or in",
+        "profile_see_month": "View",
+        "profile_reserved": "Booked",
+        "profile_zero_sessions": "0 Sessions",
+        "profile_your_consultation": "Your Consultation",
+        "profile_your_appointment": "Your Appointment",
+        "profile_confirmed": "Confirmed",
+        "profile_cancel_booking": "Cancel booking",
+        "profile_cancel_booking_upper": "CANCEL BOOKING",
+        "profile_cancel_booking_short": "LEAVE CLASS",
+        "profile_cancel_and_recover": "Leave class and recover my credit",
+        "profile_book_zero": "BOOK (€0)",
+        "profile_free_session": "Free Session",
+        "profile_more": "more",
+        "profile_teachers_badge": "Expert Teachers",
+        "profile_teachers_title": "Studio Teachers",
+        "profile_teachers_desc": "Meet the teachers who will guide your practice, consultations and workshops. Each brings unique energy and years of experience to help you grow.",
+        "profile_filter_all": "All",
+
+        // SweetAlerts & Dynamic labels (for app.js / profile.js)
+        "alert_error": "Error",
+        "alert_warning": "Warning",
+        "alert_success": "Success",
+        "alert_info": "Information",
+        "alert_cancel": "Cancel",
+        "alert_yes_cancel": "Yes, cancel",
+        "alert_yes_reserve": "Yes, book",
+        "alert_no_credits": "You need a pass or pack",
+        "alert_no_credits_desc": "You do not have an active pass for this class. Choose a class pack or unlimited pass to book.",
+        "alert_class_too_close": "Bookings close {hours} hours before the start. The deadline for this class has passed.",
+        "alert_cancel_too_close": "You can no longer cancel: the class starts in {hours} hours or less. The reserved credit is not refunded.",
+        "alert_confirm_reservation": "Confirm Booking",
+        "alert_reserve_mensual": "Do you want to book this class using your <b>Unlimited Pass</b>?",
+        "alert_reserve_semana_limit": "Do you want to book this class using your <b>Unlimited Pass</b>?",
+        "alert_reserve_mes_limit": "Your Unlimited Pass gives you access to all the regular classes you want during your 30-day validity period.",
+        "alert_reserve_suelta": "Do you want to book this class using <b>one of your class credits</b>?",
+        "alert_booking_confirmed": "Class Booked!",
+        "alert_booking_confirmed_desc": "Your yoga mat awaits you. Namaste. 🙏",
+        "booking_confirmed_title": "Booking Confirmed!",
+        "booking_confirmed_sub": "You are officially signed up for this session!",
+        "booking_confirmed_footer": "Your yoga mat awaits you at the studio. Namaste. 🙏",
+        "booking_teacher_label": "Teacher",
+        "booking_datetime_label": "Date & time",
+        "booking_great_thanks": "Great, thanks",
+        "booking_add_to_calendar": "📅 Add to calendar",
+        "booking_calendar_added": "Event added to your calendar",
+        "alert_cancel_confirmed": "Booking cancelled. Balance updated.",
+        "btn_reserve": "BOOK NOW",
+        "btn_no_balance": "No Balance",
+        "btn_full": "Full",
+        "btn_not_available": "Unavailable",
+        "badge_mensual_active": "Monthly Plan Active",
+        "badge_mensual_inactive": "Monthly Plan Inactive",
+        "badge_clases_sueltas": "Single class",
+        "badge_clases_sueltas_pl": "Single classes",
+        "title_cancel": "CANCEL",
+
+        // policy wording dynamic
+        "policy_booking_limit": "Bookings close <b>{res} hours</b> before the start.",
+        "policy_cancel_limit": "You can cancel and recover the credit while more than <b>{can} hours</b> remain. At that cutoff, cancellation is blocked and the credit is not refunded.",
+        "footer_address": "2 San Carlos St, Albacete",
+
+        // --- QA | Home welcome modal (index.html) ---
+        "flash_badge": "★ 100% Free · New students",
+        "home_h1": "GEN Yoga · Yoga and wellness studio in Albacete",
+        "flash_price_note": "no sign-up fee · no strings attached",
+        "flash_close_label": "Close promotional notice",
+        "flash_title": "Your 1st Yoga Class is Free!",
+        "flash_lead": "Create your account at <strong>GEN Yoga</strong> and automatically receive in your profile your <strong>Welcome Pass</strong> to start practising with us:",
+        "flash_benefit_session": "1 Free Yoga Session for any regular class",
+        "flash_benefit_valid": "Valid for any regular slot in the weekly timetable (workshops and special classes excluded)",
+        "flash_benefit_activation": "Instant activation:",
+        "flash_benefit_instant": "Available the moment you sign up. Join us and come meet us!",
+        "flash_cta": "✨ Create Account and Claim Your Pass (€0) →",
+        "flash_secondary": "Close and continue to the studio",
+
+        // --- QA | Welcome card (tarifas.html) ---
+        "rates_welcome_free_session": "1 Free Yoga Session for any regular class",
+        "rates_welcome_valid_for": "Valid for booking your spot in",
+        "rates_welcome_regular_classes": "any of our regular yoga classes",
+        "rates_welcome_schedule_note": "in the weekly timetable (workshops and special classes excluded)",
+        "rates_welcome_instant_title": "Instant and Automatic Activation",
+        "rates_welcome_instant_text": "Available in your profile as soon as you finish signing up. No waiting, no codes.",
+        "rates_welcome_view_schedule": "See regular classes and timetable →",
+
+        // --- QA | Purchase dialogs (tarifas.html) ---
+        "rates_guest_purchase_title": "Single Yoga Class · €15",
+        "rates_guest_purchase_text": "How would you like to complete your purchase?",
+        "rates_guest_purchase_guest_btn": "Buy as Guest (€15)",
+        "rates_guest_purchase_profile_btn": "Go to My Profile",
+        "rates_common_cancel": "Cancel",
+        "rates_common_pay_guest": "Pay as Guest",
+        "rates_common_sign_in": "Sign In",
+        "rates_common_sign_up": "Sign In / Sign Up",
+        "rates_common_view_calendar": "View in Calendar",
+        "rates_common_view_schedule": "View in Schedule",
+        "rates_consult_title": "Buy Consultation",
+        "rates_consult_guest_text": "Do you want to buy this consultation by signing in to your GEN Yoga account, or continue and pay as a guest without registering?",
+        "rates_multisession_account_title": "Account Required",
+        "rates_multisession_account_text": "You need a registered account to purchase and manage multi-session passes.",
+        "rates_special_title": "Special Class",
+        "rates_special_login_text": "To book your spot for <strong>{item}</strong> (€{price}) you need to sign in to your GEN Yoga account or create one.",
+        "rates_special_login_hint": "✨ Remember: with the <strong>monthly Unlimited Pass</strong> you get <strong>1 Special Class included every month</strong> at no extra cost.",
+        "rates_workshop_title": "Book a Workshop Spot",
+        "rates_workshop_book_title": "Book Workshop",
+        "rates_workshop_guest_text": "Do you want to book and pay for {item}{price} by signing in to your GEN Yoga account, or continue and pay as a guest?",
+        "rates_workshop_calendar_text": "Do you want to book your spot for \"{item}\" by signing in to your GEN Yoga account, or view the details in the calendar?",
+        "rates_ayur_bond3_qty": "3 consultations",
+        "rates_ayur_bond6_qty": "6 consultations",
+
+        // --- QA | Events category: dynamic cards (tarifas.html) ---
+        "rates_events_next_taller": "Next Workshop",
+        "rates_events_next_special": "Next Special Class",
+        "rates_events_date": "{day} {num} {month} · {start} to {end}",
+        "rates_events_subtitle_taller": "With {teacher} · {duration}",
+        "rates_events_subtitle_special": "With {teacher} · Themed Session ({duration} min)",
+        "rates_events_duration_hours": "2 Hours of Immersion",
+        "rates_events_duration_hm": "{hours}h {minutes}min of Immersion",
+        "rates_events_duration_minutes": "{duration} Minutes of Immersion",
+        "rates_events_price_taller": "/ spot ({duration} min)",
+        "rates_events_price_special": "/ spot (or with the Unlimited Pass)",
+        "rates_events_desc_taller": "A complete {duration}-minute immersion designed to learn and consolidate the foundations of the practice with personal attention.",
+        "rates_events_desc_special": "A guided deepening practice combining gentle asana with pranayama and deep meditation techniques to calm the nervous system and restore inner balance.",
+        "rates_events_bullet_taller_1": "Up to {capacity} students for personal attention",
+        "rates_events_bullet_taller_2": "Hands-on adjustments and individual support",
+        "rates_events_bullet_taller_3": "Support material and infusions included",
+        "rates_events_bullet_special_1": "Small groups (up to {capacity} spots)",
+        "rates_events_bullet_special_2": "<strong>1 class a month included</strong> with the Unlimited Pass",
+        "rates_events_bullet_special_3": "Available for drop-in purchase or pass booking",
+        "rates_events_link_taller": "See details on the calendar →",
+        "rates_events_link_special": "See upcoming dates on the timetable →",
+        "rates_events_empty_title": "New workshops coming soon",
+        "rates_events_empty": "There are currently no active workshops or special classes with future dates. We will soon publish new experiences and dates. Check our weekly timetable to discover all the regular classes.",
+        "rates_events_empty_cta": "See full timetable",
+        "rates_events_book": "Book a Spot",
+        "rates_events_loading": "Loading upcoming workshops…",
+
+        // --- QA | Other copy ---
+        "teachers_footer_address": "© 2026 GEN Yoga • 2 San Carlos St, Albacete",
+        "btn_back_home_arrow": "← HOME",
+        "success_verifying": "Verifying your purchase...",
+        "success_error_title": "We could not verify the payment",
+        "success_error_message": "No purchase has been confirmed. Check the link or try again.",
+        "success_error_verify_network": "We could not confirm the payment with Stripe. If your card has been charged, your pass will sync automatically. Do not pay again before pressing Retry verification.",
+        "success_error_verify_retry": "We could not confirm the payment with Stripe. If your card has been charged, your pass will sync to your account shortly.",
+        "success_error_retry": "Try verification again",
+        "success_error_back": "Back to Rates",
+        "success_done_title": "Payment Complete!",
+        "success_done_message": "Stripe has confirmed your purchase. Your account will update automatically; if you still do not see the new balance when you open your profile, simply reload the page.",
+        "success_redirecting": "Redirecting you to your profile in <span id=\"countdown\">5</span> seconds...",
+        "success_go_profile": "Go to my profile",
+        "success_go_app": "Back to GEN Yoga App",
+        "success_pending_title": "Payment pending confirmation",
+        "success_pending_message": "Your bank is completing authorization (3D Secure or verification in progress). Do not pay again: we will sync your credits once Stripe confirms.",
+        "success_pending_action_btn": "Complete 3D Secure check",
+        "success_pending_refresh_btn": "Check status now",
+        "success_failed_title": "Payment could not be completed",
+        "success_failed_default": "Your card was declined or authorization failed. No charge was made.",
+        "success_failed_retry_btn": "Try payment again",
+        "success_cancelled_title": "Payment cancelled",
+        "success_cancelled_message": "You cancelled before confirming payment or the session expired. No charge was made.",
+        "cancel_btn_app": "Back to GEN Yoga App",
+        "cancel_dest_app": "your app",
+        "success_manage_invoices": "Manage my invoices / subscription",
+        "success_error_invalid_session": "The link does not contain a valid LIVE payment session. No purchase has been confirmed.",
+        "success_guest_title": "Class Purchased!",
+        "success_guest_intro": "You have purchased <strong>1 single class</strong> as a guest. Choose the yoga class you want to attend below and enter your details to confirm your spot.",
+        "success_guest_select_label": "1. Choose your yoga class",
+        "success_guest_loading_classes": "Loading available classes...",
+        "success_guest_name_label": "First name",
+        "success_guest_name_placeholder": "Your first name",
+        "success_guest_surname_label": "Last name",
+        "success_guest_surname_placeholder": "Your last name",
+        "success_guest_confirm": "Confirm and Book Spot",
+        "success_guest_back_home": "Back to Home",
+        "success_consultation_title": "Consultation purchased!",
+        "success_consultation_default_message": "Stripe has confirmed the payment and your consultation has been registered successfully.",
+        "success_consultation_payment_label": "Payment registered",
+        "success_consultation_instructions": "Write to us to arrange the date of your consultation. Include the name or phone number and email used during payment so we can find it quickly.",
+        "success_consultation_contact": "Contact GEN Yoga",
+        "success_consultation_back_rates": "Back to Rates",
+        "success_consultation_message": "Stripe has confirmed the payment for your <strong>{item}</strong>.",
+        "success_consultation_receipt": " Your purchase receipt has been sent to <strong>{email}</strong>.",
+        "success_consultation_identify": " On the day of the session you can identify yourself at the studio with your details (<strong>{data}</strong>).",
+        "success_workshop_title": "Spot booked!",
+        "success_workshop_instructions": "Your workshop spot is booked. Please arrive at the studio on the date and time indicated and identify yourself with your details.",
+        "success_redeemed_title": "Booking Already Redeemed",
+        "success_redeemed_message": "This single-class purchase has already been used to make a booking. If you need to change your booking, please contact reception.",
+        "success_redeemed_back_home": "Back to Home",
+        "success_bono_month": "Your Unlimited Pass for {month} is now registered. You can use it during your 30-day validity period.",
+        "success_single_class": "Your single class is now registered as a separate pass and will expire 60 calendar days after purchase.",
+        "success_pack_credits": "Your {credits}-class pack is now registered and active in your account with 60 days of validity. You can start booking your classes!",
+        "success_workshop_confirmed": "Your spot for the Introduction to Power Vinyasa workshop is confirmed and registered in your account.",
+        "success_workshop_generic_confirmed": "Your spot for the workshop is confirmed and registered in your account.",
+        "success_special_class_confirmed": "Your spot for the Special Class is confirmed and registered in your account.",
+        "success_item_fallback": "Booking",
+        "success_portal_connecting_title": "Connecting to the payment gateway...",
+        "success_portal_wait": "Please wait a moment.",
+        "success_portal_invalid_url": "The server returned an invalid billing address.",
+        "success_portal_error": "The portal could not be opened.",
+        "success_classes_none": "No classes available at the moment",
+        "success_classes_choose": "-- Choose a yoga class --",
+        "success_classes_full": "All upcoming classes are full",
+        "success_classes_error": "Available spots could not be checked",
+        "success_classes_spots": "available",
+        "success_classes_with": "with",
+        "success_yoga_class": "Yoga Class",
+        "success_instructor": "Instructor",
+        "success_date_at": "{day}, {num} {month} at {time}",
+        "success_guest_select_required": "Please select a yoga class.",
+        "success_guest_name_required": "First name is a required field.",
+        "success_guest_booking_title": "Booking your class...",
+        "success_guest_booking_success_title": "Booking Complete!",
+        "success_guest_booking_success_text": "Your class has been booked successfully. We look forward to seeing you at the studio.",
+        "success_guest_booking_other_title": "Choose another class",
+        "success_guest_booking_other_text": "Your payment is still valid (you have not been charged again), but that class is no longer available. Choose another one from the list and press “Confirm booking”. If you need help, contact reception.",
+        "success_guest_booking_network": "Could not connect to the booking server. Your purchase is registered; try again in a few seconds or contact reception to assign your spot.",
+        "success_guest_booking_error_title": "Booking error",
+        "success_guest_booking_error": "Your booking could not be processed. Please try again.",
+        // Profile: passes, packs and booking confirmations
+        "profile_no_upcoming_bookings": "You have no upcoming bookings.",
+        "profile_explore_classes": "Explore classes and consultations",
+        "profile_sign_in": "Sign in",
+        "profile_sign_in_pack": "You must sign in to buy a pack.",
+        "profile_sign_in_unlimited": "You must sign in to purchase the Unlimited Pass.",
+        "profile_special_pass_title": "Special Class Pass",
+        "profile_special_pass_validity": "Valid exclusively to book 1 place in Special Classes in the month of",
+        "profile_special_pass_remember": "Remember",
+        "profile_special_pass_unlimited_includes": "the monthly Unlimited Pass (€90) includes 1 Special Class Pass at no extra cost each month.",
+        "profile_continue_payment_20": "Continue to payment (€20)",
+        "profile_connecting_stripe": "Connecting to Stripe...",
+        "profile_preparing_payment_20": "Preparing your secure €20 payment gateway",
+        "profile_loading_payment_gateway": "Loading payment gateway...",
+        "profile_could_not_start_payment": "Could not start payment",
+        "profile_error_unexpected_try_again": "An unexpected error occurred while connecting to Stripe. Please try again.",
+        "profile_please_wait": "Please wait a moment.",
+        "profile_go_to_payment": "Go to payment",
+        "profile_continue": "Continue",
+        "profile_book_with_unlimited": "Book with Unlimited Pass",
+        "profile_book_with_credit": "Book with a class pass",
+        "profile_individual_booking": "Individual Booking",
+        "profile_companion_session": "This session is",
+        "profile_companion_yoga": "Yoga in Company",
+        "profile_no_companion_pass": "You do not have a Yoga in Company Pass, but you can confirm your",
+        "profile_individual_spot": "individual place",
+        "profile_using_class_credit": "using a class pass.",
+        "profile_special_confirm_prefix": "Do you want to book your place in this",
+        "profile_using_your": "using your",
+        "profile_reprogram_confirm_prefix": "Do you want to redeem your",
+        "profile_reprogram_credit": "Workshop Rescheduling Credit",
+        "profile_reprogram_confirm_middle": "to book your place in",
+        "profile_reprogram_confirm_suffix": "for €0?",
+        "profile_admin_workshop_confirm": "Book a place in this",
+        "profile_admin_mode": "Admin Mode",
+        "profile_free_intro_confirm_prefix": "Do you want to book your place in this",
+        "profile_free_intro_session": "Free Introductory Session (€0)",
+        "profile_welcome_confirm_prefix": "Do you want to book your place using your",
+        "profile_welcome_pass": "Welcome Pass (€0)",
+        "profile_unlimited_confirm_prefix": "Do you want to book this class with your",
+        "profile_unlimited_pass": "Unlimited Pass",
+        "profile_credit_confirm_prefix": "Do you want to book this class using a",
+        "profile_class_credit": "class pass",
+        "profile_confirm_reservation": "Confirm Booking",
+        "profile_yes_book": "Yes, book",
+        "profile_packs_title": "Yoga Class Packs (Passes)",
+        "profile_pack_one_class": "1 class",
+        "profile_pack_single_desc": "Pass for a regular class · 60 days",
+        "profile_pack_four_classes": "4 classes",
+        "profile_pack_six_classes": "6 classes",
+        "profile_pack_ten_classes": "10 classes",
+        "profile_pack_regular_desc": "Passes for regular classes · 60 days",
+        "profile_pack_important": "Important information:",
+        "profile_pack_important_desc": "Packs buy attendance passes for regular yoga classes. They cannot be used to book workshops or special events, which have their own direct ticket purchase.",
+        "profile_pack_4_title": "4-Class Pack",
+        "profile_pack_6_title": "6-Class Pack",
+        "profile_pack_10_title": "10-Class Pack",
+        "profile_pack_about_to_buy": "You are about to buy",
+        "profile_pack_classes_word": "classes",
+        "profile_pack_for_word": "for",
+        "profile_pack_expiry_desc": "The pack expires 60 days after purchase and is valid for non-special classes.",
+        "profile_months_already_bought": "Months already purchased",
+        "profile_months_already_bought_desc": "You have already purchased all months available for advance purchase.",
+        "profile_choose_unlimited_month": "Choose the Unlimited Pass month",
+        "profile_unlimited_one_time": "It is a one-time payment of",
+        "profile_unlimited_month_range": "The pass starts on day 1 and ends on the last day of the selected month.",
+        "profile_unlimited_month_aria": "Validity period of the Unlimited Pass",
+        "profile_already_purchased": "already purchased",
+        "profile_unlimited_includes": "Includes unlimited regular classes, one special class and one guest during that month.",
+        "profile_buy_month": "Buy month",
+        "profile_month_range_from": "from 1 to",
+        // Profile: consultation purchase and booking flow
+        "profile_consult_signin_buy_book": "You must sign in to buy and book.",
+        "profile_consult_signin_purchase": "You must sign in to make the purchase.",
+        "profile_consult_signin_buy_consultation": "You must sign in to purchase consultation sessions.",
+        "profile_consult_your_professional": "your professional",
+        "profile_consult_book_buy": "Book and Buy Consultation",
+        "profile_consult_select_session_type": "Select the session type:",
+        "profile_consult_book_buy_group": "Book and Buy Group Session",
+        "profile_consult_select_group_type": "Select the group session type:",
+        "profile_consult_book_buy_individual": "Book and Buy Individual Consultation",
+        "profile_consult_select_type": "Select the consultation type:",
+        "profile_consult_selfhelp_title": "🌱 Self-Help Group (€30)",
+        "profile_consult_selfhelp_desc": "A space focused on a specific topic (Tuesday 11:30 · 120 min)",
+        "profile_consult_therapy_title": "🫂 Therapeutic Group (€30)",
+        "profile_consult_therapy_desc": "Closed, ongoing, multi-topic group (Wednesday 11:30 · 120 min)",
+        "profile_consult_psy_first_title": "First Individual Session (€75)",
+        "profile_consult_psy_first_desc": "Initial psychotherapeutic support (50 min)",
+        "profile_consult_psy_follow_title": "Follow-up Session (€65)",
+        "profile_consult_psy_follow_desc": "Subsequent psychotherapy session (50 min)",
+        "profile_consult_couple_first_title": "Couples Therapy · First Session (€120)",
+        "profile_consult_couple_first_desc": "Initial couples session (50 min)",
+        "profile_consult_couple_follow_title": "Couples Therapy · Follow-up (€100)",
+        "profile_consult_couple_follow_desc": "Subsequent couples session (50 min)",
+        "profile_consult_pni_first_title": "First PNI Consultation (€80)",
+        "profile_consult_pni_first_desc": "Comprehensive clinical assessment and initial guidelines (60 min)",
+        "profile_consult_pni_follow_title": "PNI Follow-up Consultation (€60)",
+        "profile_consult_pni_follow_desc": "Clinical progress and personalised adjustments (60 min)",
+        "profile_consult_ayur_first_title": "First Ayurveda Consultation (€80)",
+        "profile_consult_ayur_first_desc": "Dosha diagnosis and lifestyle (90 min)",
+        "profile_consult_ayur_follow_title": "Ayurveda Follow-up Consultation (€60)",
+        "profile_consult_ayur_follow_desc": "Review and progress of guidelines (60 min)",
+        "profile_consult_ayur_pass3_title": "Ayurveda 3-Session Pass (€170)",
+        "profile_consult_ayur_pass3_desc": "Save €10 · Valid for 6 months",
+        "profile_consult_ayur_pass6_title": "Ayurveda 6-Session Pass (€280)",
+        "profile_consult_ayur_pass6_desc": "Save €80 · Valid for 6 months",
+        "profile_consult_first_psychology": "First Psychology Session",
+        "profile_consult_first_nutrition": "First Nutrition Session",
+        "profile_consult_individual": "Individual consultation",
+        "profile_consult_stripe_product": "Stripe product linked to this session",
+        "profile_consult_fallback": "Consultation",
+        "profile_consult_at_time": "at",
+        "profile_consult_secure_payment": "Proceed to Secure Payment",
+        "profile_consult_payment_session_error": "Error starting the payment session.",
+        "profile_consult_no_checkout_url": "No payment gateway URL was received.",
+        "profile_consult_payment_failed": "Could not start payment",
+        "profile_consult_gateway_error": "The payment gateway did not respond correctly. Please try again.",
+        "profile_consult_purchase_title_psy": "Buy Consultations and Group Sessions",
+        "profile_consult_purchase_title_nutri": "Buy Nutrition Consultations",
+        "profile_consult_purchase_intro_psy": "Choose the session or pass you want to purchase. It will be assigned to your account so you can book on the date you choose.",
+        "profile_consult_purchase_intro_nutri": "Choose the nutrition and integrative health consultation or pass you want to purchase.",
+        "profile_consult_group_sessions_miriam": "Group Sessions (Miriam)",
+        "profile_consult_individual_sessions_psy": "Individual Consultations (Psychology and PNI)",
+        "profile_consult_per_session_30": "€30 / session",
+        "profile_consult_from_60": "From €60",
+        "profile_consult_pay_stripe": "Go to Pay with Stripe",
+        "profile_consult_pni_list_first_desc": "Initial Clinical Psychoneuroimmunology (60 min)",
+        "profile_consult_pni_list_follow_desc": "Clinical follow-up consultation (60 min)",
+        "profile_consult_ayur_list_first_desc": "Dosha diagnosis and mindful nutrition (90 min)",
+        "profile_consult_ayur_list_follow_desc": "Review and adjustments (60 min)",
+        "profile_consult_ayur_list_pass3_desc": "Pass for 3 individual consultations (Save €10)",
+        "profile_consult_ayur_list_pass6_desc": "Pass for 6 individual consultations (Save €80)",
+        "profile_consult_session_expired": "Session expired",
+        "profile_consult_signin_again": "Sign in again to book.",
+        "profile_consult_action_not_allowed": "Action not allowed",
+        "profile_consult_only_students": "Only students can book consultations.",
+        "profile_consult_not_found": "The selected consultation was not found.",
+        "profile_consult_linked_slot_missing": "Linked slot not found",
+        "profile_consult_linked_slot_missing_desc": "This consultation is configured as a Double Consultation, but the second linked slot could not be found. Please contact the studio.",
+        "profile_consult_already_linked": "You already have this linked appointment",
+        "profile_consult_already_linked_desc": "You already have a confirmed booking for one or both slots of this double consultation.",
+        "profile_consult_slot_unavailable": "Slot unavailable",
+        "profile_consult_slot_unavailable_desc": "One of the slots in this double consultation is already full. As it is a double consultation, both slots must be booked together.",
+        "profile_consult_already_have": "You already have this appointment",
+        "profile_consult_already_have_desc": "There is already a confirmed booking for you at this time.",
+        "profile_consult_booked": "Consultation booked",
+        "profile_consult_no_longer_available": "This time slot is no longer available.",
+        "profile_consult_confirm_free_double": "Confirm Free Double Consultation",
+        "profile_consult_confirm_free": "Confirm Free Session",
+        "profile_consult_yes_book_free": "Yes, book free (€0)",
+        "profile_consult_confirm_double": "Confirm Double Consultation",
+        "profile_consult_confirm_group": "Confirm Group Session",
+        "profile_consult_confirm_appointment": "Confirm Appointment",
+        "profile_consult_book_group_spot_zero": "Yes, book place (Group Pass €0)",
+        "profile_consult_book_appointment_zero": "Yes, book appointment (€0)",
+        "profile_consult_reserving_both": "Booking both slots...",
+        "profile_consult_confirming": "Confirming appointment...",
+        "profile_consult_could_not_book": "Could not book",
+        "profile_consult_double_incomplete": "Could not complete the double consultation",
+        "profile_consult_double_second_failed": "It was not possible to book the second slot",
+        "profile_consult_double_rolled_back": "The booking has been cancelled to protect your balance.",
+        "profile_consult_double_booked": "Double Consultation Booked!",
+        "profile_consult_double_booked_desc": "Both linked slots have been successfully booked with a single payment/balance:",
+        "profile_consult_turn_1": "Slot 1",
+        "profile_consult_turn_2": "Slot 2",
+        "profile_consult_booked_success": "Appointment Booked!",
+        "profile_consult_booked_success_desc": "Your professional is waiting for you.",
+        "profile_consult_double_name": "Double Consultation",
+        "profile_consult_is_double": "This consultation is",
+        "profile_consult_double_free_desc": "a double (2 linked appointments on different dates/times) that will be booked simultaneously free of charge (€0):",
+        "profile_consult_confirm_both_free": "Do you want to confirm the booking of both slots for €0?",
+        "profile_consult_double_balance_desc": "a double (2 linked appointments). With",
+        "profile_consult_single_session_balance": "1 single session from your consultation balance/pass",
+        "profile_consult_both_slots_symmetric": "both slots will be booked symmetrically:",
+        "profile_consult_redeem_for_appointments": "Do you want to redeem it to confirm your appointments for €0?",
+        "profile_consult_you_have": "You have",
+        "profile_consult_one_group_pass": "1 group pass",
+        "profile_consult_one_session_available": "1 available consultation session",
+        "profile_consult_in_your_account": "in your account.",
+        "profile_consult_redeem_group_spot": "Do you want to redeem it to confirm your place in",
+        "profile_consult_redeem_appointment": "Do you want to redeem it to confirm your appointment for",
+        "profile_consult_for_zero": "for €0?",
+        "profile_consult_free_simple": "Do you want to book your place for this",
+        "auth_err_required_fields": "Please fill in all required fields.",
+        "auth_err_invalid_email": "Enter a valid email address (e.g. name@domain.com).",
+        "auth_err_invalid_phone": "Mobile phone must contain exactly 9 numeric digits (e.g. 612345678).",
+        "auth_err_invalid_identifier": "Enter a valid email address or a 9-digit mobile phone number.",
+        "auth_err_password_min": "Password must be between 8 and 128 characters long.",
+        "auth_err_invalid_names": "Check your first and last name (no disallowed symbols).",
+        "auth_err_invalid_code": "Enter the 6-digit code sent to your email.",
+        "auth_err_code_wrong": "Incorrect or expired code. Request a new one and try again.",
+        "auth_err_phone_recovery_only_email": "Online recovery only works with a registered email (no SMS). If you registered with your phone, please ask at reception.",
+        "auth_err_no_connection": "Cannot reach the server. Check your connection and try again.",
+        "auth_err_rate_limit": "Too many attempts. Please wait a few minutes before trying again.",
+        "auth_err_email_not_confirmed": "Your email is not confirmed yet. Check your inbox or spam folder.",
+        "auth_err_user_exists": "An account with these details already exists. Try signing in.",
+        "auth_session_expired_notice": "Your session has expired. Please sign in again to continue.",
+        "delete_acc_confirm_title": "Permanently delete your account?",
+        "delete_acc_confirm_body": "This action will permanently delete your access, profile, balances, active bookings and groups. This cannot be undone.",
+        "delete_acc_confirm_stripe_warn": "If you have an active Stripe subscription, you must cancel it and wait until it ends first.",
+        "delete_acc_confirm_btn": "Yes, delete my account",
+        "delete_acc_invalid_session_title": "Invalid session",
+        "delete_acc_invalid_session_text": "Please sign in again before deleting your account.",
+        "delete_acc_type_email_title": "Confirm deletion",
+        "delete_acc_type_email_text": "Please type your email address to confirm permanent account deletion:",
+        "delete_acc_type_phone_text": "Your account was created with a mobile phone. Type your 9-digit phone number (or account identifier) to confirm permanent deletion:",
+        "delete_acc_mismatch_text": "The entered identifier does not match your account. Deletion was cancelled.",
+        "delete_acc_deleting_title": "Deleting account...",
+        "delete_acc_done_title": "Account deleted",
+        "delete_acc_done_text": "Your access, profile and personal data have been removed."
+    }
+};
+
+function translateProfessional(p) {
+    if (!p) return p;
+    const lang = window.currentLang || (typeof safeGetItem === 'function' ? safeGetItem('yoga-lang', 'es') : 'es');
+    if (lang === 'en') {
+        const trans = window.GENTeacherProfiles?.getEnglishProfile(p);
+        if (trans) {
+            return {
+                ...p,
+                nombre: trans.nombre || p.nombre,
+                especialidad: trans.especialidad || p.especialidad,
+                descripcion: trans.descripcion || p.descripcion,
+                bio: trans.descripcion || p.bio
+            };
+        }
+    }
+    return p;
+}
+
+window.translateProfessional = translateProfessional;
+
+function safeGetItem(key, fallback) {
+    try {
+        var val = localStorage.getItem(key);
+        if (val !== null && val !== undefined && val !== '') return val;
+    } catch (e) { /* fallback abajo */ }
+    if (key === 'yoga-lang') {
+        try {
+            var match = document.cookie.match(/(?:^|;\s*)gy_lang=(es|en)(?:;|$)/);
+            if (match && (match[1] === 'es' || match[1] === 'en')) return match[1];
+        } catch (e) {}
+        try {
+            if (window.name && window.name.indexOf('__gy_lang=') !== -1) {
+                var wn = window.name.match(/__gy_lang=(es|en)\b/);
+                if (wn) return wn[1];
+            }
+        } catch (e) {}
+    }
+    return fallback;
+}
+
+function safeSetItem(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) {
+        // Safe fallback for sandboxed preview windows
+    }
+    if (key === 'yoga-lang' && (value === 'es' || value === 'en')) {
+        try {
+            if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                var secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = 'gy_lang=' + encodeURIComponent(value) + '; path=/; max-age=31536000; SameSite=Lax' + secureAttr;
+            }
+        } catch (e) {}
+        try {
+            var baseName = String(window.name || '').replace(/__gy_lang=(es|en);?/g, '');
+            window.name = baseName + '__gy_lang=' + value + ';';
+        } catch (e) {}
+    }
+}
+
+function safeRemoveItem(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (e) {
+        // Safe fallback for sandboxed preview windows
+    }
+}
+
+function readPreferredLangEarly() {
+    try {
+        var params = new URLSearchParams(window.location.search || '');
+        var qLang = (params.get('lang') || '').toLowerCase().trim();
+        if (qLang === 'es' || qLang === 'en') {
+            safeSetItem('yoga-lang', qLang);
+            return qLang;
+        }
+    } catch (e) {}
+    var stored = safeGetItem('yoga-lang', 'es');
+    return (stored === 'en' || stored === 'es') ? stored : 'es';
+}
+
+let currentLang = readPreferredLangEarly();
+window.currentLang = currentLang;
+try {
+    if (document.documentElement) document.documentElement.lang = currentLang;
+} catch (e) {}
+safeSetItem('yoga-lang', currentLang);
+
+function setLanguage(lang) {
+    if (lang !== 'es' && lang !== 'en') return;
+    currentLang = lang;
+    window.currentLang = currentLang;
+    document.documentElement.lang = lang;
+    if (document.body) document.body.dataset.lang = lang;
+    safeSetItem('yoga-lang', lang);
+    applyTranslations();
+    
+    // Update selector buttons styling using native CSS styles (bypassing Tailwind compiler completely)
+    const btnEs = document.getElementById('lang-btn-es');
+    const btnEn = document.getElementById('lang-btn-en');
+    
+    if (btnEs && btnEn) {
+        const isNative = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('is-native-app'));
+        [btnEs, btnEn].forEach(btn => {
+            btn.style.cursor = 'pointer';
+            btn.style.fontFamily = 'system-ui, -apple-system, sans-serif';
+            btn.style.border = 'none';
+            btn.style.background = 'none';
+            btn.style.padding = isNative ? '4px 10px' : '2px 6px';
+            if (isNative) {
+                btn.style.minWidth = '34px';
+                btn.style.minHeight = '32px';
+                btn.style.display = 'inline-flex';
+                btn.style.alignItems = 'center';
+                btn.style.justifyContent = 'center';
+                btn.style.touchAction = 'manipulation';
+                btn.style.webkitTapHighlightColor = 'transparent';
+            }
+            btn.style.outline = 'none';
+            btn.style.transition = 'all 0.2s ease';
+        });
+
+        if (lang === 'es') {
+            btnEs.style.fontWeight = '900';
+            btnEs.style.textDecoration = 'underline';
+            btnEs.style.textDecorationThickness = '2px';
+            btnEs.style.textUnderlineOffset = '4px';
+            btnEs.style.color = '#f8f6f2';
+            btnEs.style.opacity = '1';
+
+            btnEn.style.fontWeight = '500';
+            btnEn.style.textDecoration = 'none';
+            btnEn.style.color = '#f8f6f2';
+            btnEn.style.opacity = '0.85';
+        } else {
+            btnEn.style.fontWeight = '900';
+            btnEn.style.textDecoration = 'underline';
+            btnEn.style.textDecorationThickness = '2px';
+            btnEn.style.textUnderlineOffset = '4px';
+            btnEn.style.color = '#f8f6f2';
+            btnEn.style.opacity = '1';
+
+            btnEs.style.fontWeight = '500';
+            btnEs.style.textDecoration = 'none';
+            btnEs.style.color = '#f8f6f2';
+            btnEs.style.opacity = '0.85';
+        }
+    }
+
+    // Trigger standard global event so other modules can react
+    window.dispatchEvent(new CustomEvent('languageChanged', { detail: { lang } }));
+}
+
+function t(key, fallback = '') {
+    const sunsetPhase = window.GEN_WELCOME_SUNSET ? window.GEN_WELCOME_SUNSET.getPhase() : 'active';
+    const isEn = currentLang === 'en';
+    if (sunsetPhase === 'last_month') {
+        if (key === 'marquee_text') {
+            return isEn
+                ? 'TAKE THIS OPPORTUNITY · LAST MONTH OF THE WELCOME PASS (UNTIL JAN 31) · DISAPPEARS ON FEB 1 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1ST YOGA CLASS FREE (0 €) VALID UNTIL 31/01/2027 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; INTEGRATIVE HEALTH ECOSYSTEM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; IN PARTNERSHIP WITH PHARMACY Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE'
+                : 'APROVECHA ESTA OPORTUNIDAD · ÚLTIMO MES DE REGISTRO DE PRUEBAS · BONO DE BIENVENIDA HASTA EL 31 DE ENERO (A PARTIR DEL 1 DE FEBRERO DESAPARECERÁ) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 1ª CLASE DE YOGA GRATIS (0 €) VÁLIDA HASTA EL 31/01/2027 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ECOSISTEMA DE SALUD INTEGRATIVA &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; EN ALIANZA CON FARMACIA Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE';
+        }
+        if (key === 'flash_badge') {
+            return isEn ? '⏳ Take this opportunity · Last month' : '⏳ Aprovecha esta oportunidad · Último mes';
+        }
+        if (key === 'flash_title') {
+            return isEn ? 'Last trial month: Your 1st Yoga Class is Free!' : 'Último mes de pruebas: ¡Tu 1ª Clase es Gratis!';
+        }
+        if (key === 'flash_price_note') {
+            return isEn ? 'valid until Jan 31, 2027 · disappears on Feb 1' : 'válido hasta el 31/01/2027 · a partir del 1 de febrero desaparecerá';
+        }
+        if (key === 'flash_lead') {
+            return isEn
+                ? '<strong>Take this opportunity!</strong> January is the last month for trial registrations with the <strong>Welcome Pass</strong>. From <strong>February 1 it will disappear</strong>. Use it before <strong>31/01/2027</strong>:'
+                : '<strong>¡Aprovecha esta oportunidad!</strong> Enero es el último mes de registro de pruebas con <strong>Bono de Bienvenida</strong>. A partir del <strong>1 de febrero desaparecerá</strong>. Último día de uso: <strong>31/01/2027</strong>:';
+        }
+        if (key === 'flash_benefit_valid') {
+            return isEn
+                ? 'Valid for any regular yoga class until January 31, 2027 (excludes workshops, specials, and classes from February 1 onwards).'
+                : 'Válida para cualquier horario regular de yoga hasta el 31/01/2027 (excluye talleres, especiales y clases a partir del 1 de febrero).';
+        }
+        if (key === 'flash_benefit_instant') {
+            return isEn
+                ? 'Available immediately after sign-up. Deadline to use any Welcome Pass (new or existing): January 31, 2027.'
+                : 'Disponible al instante tras registrarte. Fecha límite para usar cualquier bono de bienvenida (nuevo o anterior): 31 de enero de 2027.';
+        }
+        if (key === 'register_welcome_bonus_title') {
+            return isEn ? 'Take this opportunity · Last month' : 'Aprovecha esta oportunidad · Último mes';
+        }
+        if (key === 'register_welcome_bonus_headline') {
+            return isEn ? 'Last trial registration month · 1st class FREE (0 €)' : 'Último mes de registro de pruebas · 1ª clase GRATIS (0 €)';
+        }
+        if (key === 'register_welcome_bonus_desc') {
+            return isEn
+                ? 'Get your Welcome Pass when registering in January. Last day to use it (new and existing passes): Jan 31, 2027. Disappears on Feb 1.'
+                : 'Obtén tu Bono de Bienvenida al registrarte en enero. Último día para usarlo (bonos nuevos y antiguos): 31/01/2027. A partir del 1 de febrero desaparecerá.';
+        }
+        if (key === 'rates_welcome_badge') {
+            return isEn ? '⏳ Last month · Until Jan 31' : '⏳ Último mes · Hasta 31/01';
+        }
+        if (key === 'rates_welcome_price_note') {
+            return isEn ? 'take this opportunity · disappears Feb 1' : 'aprovecha esta oportunidad · a partir del 1 de febrero desaparecerá';
+        }
+        if (key === 'rates_welcome_description') {
+            return isEn
+                ? 'Take this opportunity! January is the last month of the Welcome Pass (it disappears on February 1). Create your account and use your pass by January 31, 2027:'
+                : '¡Aprovecha esta oportunidad! Enero es el último mes de registro de pruebas con Bono de Bienvenida (a partir del 1 de febrero desaparecerá). Crea tu cuenta y úsalo hasta el 31 de enero de 2027:';
+        }
+        if (key === 'rates_welcome_instant_text') {
+            return isEn
+                ? 'Available right after sign-up. Both new and existing Welcome Passes must be used by January 31, 2027.'
+                : 'Disponible en tu perfil nada más registrarte. Fecha límite para usar cualquier bono de bienvenida (nuevo o anterior): 31 de enero de 2027.';
+        }
+        if (key === 'profile_welcome_bonus_no_expiry') {
+            return isEn
+                ? '1 free class · last day to use: Jan 31, 2027'
+                : '1 clase gratis · último día de uso: 31/01/2027';
+        }
+        if (key === 'profile_welcome_bonus_desc') {
+            return isEn
+                ? 'Take this opportunity! January is the last month of the Welcome Pass. Use your free class in any regular January slot before Jan 31, 2027 (disappears Feb 1).'
+                : '¡Aprovecha esta oportunidad! Enero es el último mes del Bono de Bienvenida. Úsalo en cualquier clase regular antes del 31/01/2027 (a partir del 1 de febrero desaparecerá).';
+        }
+        if (key === 'profile_welcome_bonus_item_desc') {
+            return isEn
+                ? 'Valid only for regular yoga classes up to Jan 31, 2027 (excludes workshops, specials, and classes from Feb 1, 2027 onwards).'
+                : 'Válido solo para clases regulares de yoga hasta el 31/01/2027 (excluye talleres, especiales y clases a partir del 01/02/2027).';
+        }
+    } else if (sunsetPhase === 'retired') {
+        if (key === 'marquee_text') {
+            return isEn
+                ? 'INTEGRATIVE HEALTH ECOSYSTEM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; IN PARTNERSHIP WITH PHARMACY Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; CENTER LED BY HEALTHCARE PROFESSIONALS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; YOGA, MEDITATION &amp; CONSULTATIONS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; FLEXIBLE PASSES'
+                : 'ECOSISTEMA DE SALUD INTEGRATIVA &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; EN ALIANZA CON FARMACIA Q19 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ALBACETE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; CENTRO LIDERADO POR PROFESIONALES SANITARIOS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; YOGA, MEDITACIÓN Y CONSULTAS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; BONOS FLEXIBLES';
+        }
+        if (key === 'register_birth_hint') {
+            return isEn
+                ? 'We use this privately to personalize your GEN Yoga profile.'
+                : 'Lo usamos de forma privada para personalizar tu perfil en GEN Yoga.';
+        }
+        if (key === 'profile_free_session_no_bono_text') {
+            return isEn
+                ? 'You have no available classes for this booking.<br><br>Choose a single class, a 4 or 10-class pack, or a monthly pass to confirm your spot.'
+                : 'No tienes clases disponibles para esta reserva.<br><br>Elige una clase suelta, un pack de 4 o 10 clases o un bono mensual para confirmar tu plaza.';
+        }
+    }
+    if (translations[currentLang]?.[key] !== undefined && translations[currentLang][key] !== '') {
+        return translations[currentLang][key];
+    }
+    if (translations['es']?.[key] !== undefined && translations['es'][key] !== '') {
+        return translations['es'][key];
+    }
+    return fallback || key || '';
+}
+
+const alertTranslations = {
+    "Contraseña débil": "Weak password",
+    "Usa al menos 6 caracteres.": "Use at least 6 characters.",
+    "Usa al menos 8 caracteres.": "Use at least 8 characters.",
+    "Error": "Error",
+    "Atención": "Warning",
+    "Éxito": "Success",
+    "Información": "Information",
+    "Acción no permitida": "Action not allowed",
+    "Solo los alumnos pueden realizar reservas de clases.": "Only students can book classes.",
+    "No se puede reservar": "Cannot book",
+    "La clase está demasiado cerca y no puedes reservar.": "The class starts too soon and you cannot book.",
+    "Ya estás inscrito": "Already registered",
+    "Ya tienes una reserva confirmada para esta clase.": "You already have a confirmed booking for this class.",
+    "Clase Completa": "Class Full",
+    "Lo sentimos, esta clase ya no tiene plazas disponibles.": "Sorry, this class has no places available.",
+    "¿Quieres reservar esta clase?": "Do you want to book this class?",
+    "¿Eliminar reserva?": "Delete booking?",
+    "Esta acción no se puede deshacer.": "This action cannot be undone.",
+    "Sí, borrar": "Yes, delete",
+    "No hay clases registradas o reservas aún.": "No classes or bookings registered yet.",
+    "¿Eliminar taller?": "Delete workshop?",
+    "Taller creado": "Workshop created",
+    "Taller eliminado": "Workshop deleted",
+    "Eliminando taller...": "Deleting workshop...",
+    "Clase creada": "Class created",
+    "Clase eliminada": "Class deleted",
+    "Eliminando clase...": "Deleting class...",
+    "Bono Mensual activado": "Monthly Plan activated",
+    "Bono Mensual desactivado": "Monthly Plan deactivated",
+    "No se pudo activar el bono": "Could not activate plan",
+    "Bono desactivado": "Plan deactivated",
+    "¿Desactivar bono?": "Deactivate plan?",
+    "Sí, desactivar": "Yes, deactivate",
+    "Bono activado": "Plan activated",
+    "Fallo al cargar": "Failed to load",
+    "¡Clase Reservada!": "Class Booked!",
+    "Tu esterilla te espera. Namasté. 🙏": "Your mat awaits you. Namaste. 🙏",
+    "Reserva Cancelada": "Booking Cancelled",
+    "La reserva ha sido cancelada y la clase devuelta a tu saldo.": "Your booking has been cancelled and the class credited back to your balance.",
+    "¿Quieres cancelar esta reserva?": "Do you want to cancel this booking?",
+    "Sí, cancelar": "Yes, cancel",
+    "No se puede cancelar": "Cannot cancel",
+    "No se puede reservar: ya es tarde.": "Cannot book: it's too late.",
+    "Error al reservar": "Booking error",
+    "Accediendo...": "Logging in...",
+    "Sesión iniciada": "Logged in",
+    "Bienvenido de nuevo": "Welcome back",
+    "Creando cuenta...": "Creating account...",
+    "Cuenta creada": "Account created",
+    "Ups...": "Oops...",
+    "Credenciales incorrectas. Comprueba tu email o teléfono y contraseña.": "Incorrect credentials. Check your email or phone and password.",
+    "Reintentar": "Try again",
+    "¿Olvidaste tu contraseña?": "Forgot your password?",
+    "Campo obligatorio": "Required field",
+    "Introduce tu correo electrónico o tu teléfono móvil.": "Enter your email address or mobile phone number.",
+    "Recuperación solo por email": "Email recovery only",
+    "La recuperación online solo funciona con tu email registrado (no hay SMS). Si te registraste con teléfono, pide el reseteo en recepción.": "Online recovery only works with your registered email address (there is no SMS). If you signed up with a phone number, ask reception to reset it.",
+    "Sin conexión": "No connection",
+    "No hay conexión con el servidor. Inténtalo de nuevo.": "There is no connection to the server. Please try again.",
+    "No hay conexión con el servidor.": "There is no connection to the server.",
+    "Enviando código...": "Sending code...",
+    "Revisa tu correo": "Check your email",
+    "Si existe una cuenta con estos datos, te hemos enviado un código de 6 dígitos (caduca en 15 minutos).<br><br>¿Teléfono sin email? Pide el reseteo en recepción.": "If an account exists with these details, we have sent you a 6-digit code (valid for 15 minutes).<br><br>Phone without email? Ask reception to reset it.",
+    "No se pudo enviar": "Could not send",
+    "Comprueba tu conexión e inténtalo de nuevo.": "Check your connection and try again.",
+    "Falta el identificador de cuenta.": "The account identifier is missing.",
+    "No se pudo cargar tu perfil": "Could not load your profile",
+    "Actualiza la página e inténtalo de nuevo.": "Refresh the page and try again.",
+    "Teléfono no válido": "Invalid phone number",
+    "No se pudo crear la cuenta": "Could not create the account",
+    "Te hemos enviado un email de activación. Confírmalo y luego entra con tus credenciales.": "We have sent you an activation email. Confirm it and then sign in with your credentials.",
+    "¡Bienvenido a GEN Yoga!": "Welcome to GEN Yoga!",
+    "Error al registrar": "Registration error",
+    "Datos no válidos": "Invalid details",
+    "Revisa el nombre y los apellidos.": "Check the first name and last name.",
+    "Email no válido": "Invalid email",
+    "Introduce un correo electrónico válido.": "Enter a valid email address.",
+    "Ocurrió un error al crear la cuenta. Inténtalo de nuevo.": "An error occurred while creating the account. Please try again.",
+    "Tu cuenta se ha creado correctamente. Ya puedes acceder con tu número de teléfono y contraseña.": "Your account has been created successfully. You can now sign in with your phone number and password.",
+    "Tu cuenta se ha creado. Ya puedes acceder con tus credenciales.": "Your account has been created. You can now sign in with your credentials.",
+    "Comprueba los datos e inténtalo de nuevo.": "Check your details and try again.",
+    "Código incompleto": "Incomplete code",
+    "Introduce el código de 6 dígitos que te hemos enviado por email.": "Enter the 6-digit code we sent to your email.",
+    "La nueva contraseña debe tener al menos 8 caracteres.": "The new password must be at least 8 characters long.",
+    "Las contraseñas no coinciden": "Passwords do not match",
+    "Verifica que ambas contraseñas escritas sean exactamente iguales.": "Make sure both passwords are exactly the same.",
+    "Verificando código...": "Verifying code...",
+    "¡Contraseña restablecida!": "Password reset!",
+    "Tu contraseña se ha actualizado correctamente. Ya puedes acceder con ella.": "Your password has been updated successfully. You can now sign in with it.",
+    "Entrar ahora": "Sign in now",
+    "No se pudo completar": "Could not complete",
+    "Código incorrecto o caducado. Pide uno nuevo e inténtalo de nuevo.": "Incorrect or expired code. Request a new one and try again.",
+    "Sí, reservar": "Yes, book",
+    "Cancelar": "Cancel",
+    "Entendido": "Understood",
+    "Compra un bono extra": "Buy an extra credit",
+    "Has alcanzado los límites de tu bono mensual (o no lo tienes activo) y no te quedan bonos disponibles. Compra un bono extra por 15€ para reservar.": "You do not have an active pass or class credit left. Choose a class pack or unlimited pass to book.",
+    "¿Quieres reservar esta clase con tu <b>Bono Ilimitado</b>?": "Do you want to book this class with your <b>Unlimited Pass</b>?",
+    "¿Quieres reservar esta clase usando tu <b>Bono Ilimitado</b>?": "Do you want to book this class with your <b>Unlimited Pass</b>?",
+    "¿Quieres reservar esta clase usando <b>uno de tus bonos</b>?": "Do you want to book this class using <b>one of your class credits</b>?",
+
+    // --- QA | Diálogos de compra de tarifas.html (no estaban en el mapa) ---
+    "Clase suelta de Yoga · 15 €": "Drop-in Yoga Class · €15",
+    "Selecciona la clase a la que quieres asistir:": "Select the class you want to attend:",
+    "No se pudo cargar la lista de clases. Inténtalo de nuevo.": "We could not load the class list. Please try again.",
+    "Elige la fecha de tu primera clase de yoga gratuita. Después crearás tu cuenta.": "Choose the date of your first free yoga class. You will create your account next.",
+    "Datos del Alumno (Usuario Temporal)": "Student details (temporary user)",
+    "¿Prefieres usar tu cuenta? Inicia sesión y tus datos se completarán automáticamente.": "Prefer to use your account? Sign in and your details will be filled in automatically.",
+    "Introduce tus datos para registrar tu reserva temporal y enviarte el acceso a la clase:": "Enter your details to register your temporary booking and receive your class access:",
+    "Este campo es obligatorio.": "This field is required.",
+    "El nombre es obligatorio.": "The first name is required.",
+    "El apellido es obligatorio.": "The last name is required.",
+    "Por favor, introduce tu nombre.": "Please enter your first name.",
+    "Por favor, introduce tus apellidos.": "Please enter your last name.",
+    "El teléfono móvil debe tener 9 dígitos numéricos.": "The mobile number must be 9 numeric digits.",
+    "El email no es válido.": "The email is not valid.",
+    "Solo clases regulares de yoga (no incluye talleres ni clases especiales)": "Regular yoga classes only (workshops and special classes excluded)",
+    "Próxima clase disponible": "Next available class",
+    "Selecciona una fecha futura para tu clase.": "Select a future date for your class.",
+    "Este taller ha comenzado o finalizado.": "This workshop has started or finished.",
+    "¿Quieres comprar esta plaza?": "Do you want to buy this spot?",
+    "Clase no reservable con clase suelta": "This session cannot be booked with a drop-in class",
+    "Esta sesión es un taller o clase especial y no se puede reservar con clase suelta o bono normal (15 €). Por favor, selecciona una clase regular de yoga.": "This session is a workshop or special class and cannot be booked with a drop-in or normal pass (€15). Please select a regular yoga class.",
+    "Elegir otra clase": "Choose another class",
+    "Ver horario completo": "See full timetable",
+    "Ver detalles en el calendario →": "See details on the calendar →"
+};
+
+function translateText(text) {
+    if (typeof text !== 'string') return text;
+    const trimmed = text.trim();
+    if (alertTranslations[trimmed]) {
+        return alertTranslations[trimmed];
+    }
+    // Check dynamic cancellation
+    if (trimmed.includes("ya no se puede cancelar debido a que la clase es en menos de")) {
+        const match = trimmed.match(/\d+/);
+        const hours = match ? match[0] : '24';
+        return `Cancellations are not allowed within less than ${hours} hours from the class.`;
+    }
+    let newText = text;
+    for (const key in alertTranslations) {
+        if (newText.includes(key)) {
+            newText = newText.replaceAll(key, alertTranslations[key]);
+        }
+    }
+    return newText;
+}
+
+if (window.Swal) {
+    const originalSwalFire = window.Swal.fire;
+    window.Swal.fire = function(...args) {
+        if (currentLang === 'en') {
+            if (args.length === 1 && typeof args[0] === 'object') {
+                const opts = { ...args[0] };
+                if (opts.title) opts.title = translateText(opts.title);
+                if (opts.text) opts.text = translateText(opts.text);
+                if (opts.html) opts.html = translateText(opts.html);
+                if (opts.confirmButtonText) opts.confirmButtonText = translateText(opts.confirmButtonText);
+                if (opts.cancelButtonText) opts.cancelButtonText = translateText(opts.cancelButtonText);
+                if (opts.denyButtonText) opts.denyButtonText = translateText(opts.denyButtonText);
+                if (opts.inputLabel) opts.inputLabel = translateText(opts.inputLabel);
+                if (opts.inputPlaceholder) opts.inputPlaceholder = translateText(opts.inputPlaceholder);
+                if (opts.inputErrorMessages && typeof opts.inputErrorMessages === 'object') {
+                    opts.inputErrorMessages = Object.fromEntries(
+                        Object.entries(opts.inputErrorMessages).map(([k, v]) => [k, translateText(v)])
+                    );
+                }
+                return originalSwalFire.call(this, opts);
+            } else {
+                const newArgs = args.map(arg => typeof arg === 'string' ? translateText(arg) : arg);
+                return originalSwalFire.apply(this, newArgs);
+            }
+        }
+        return originalSwalFire.apply(this, args);
+    };
+}
+
+function translateDayHeaders() {
+    const daysES = ["L", "M", "X", "J", "V", "S", "D"];
+    const daysEN = ["M", "T", "W", "T", "F", "S", "S"];
+    
+    document.querySelectorAll(".grid-cols-7").forEach(grid => {
+        const children = Array.from(grid.children);
+        if (children.length === 7) {
+            const childTexts = children.map(c => c.textContent.trim());
+            const matchesES = childTexts.every((txt, idx) => txt === daysES[idx] || txt === daysEN[idx]);
+            if (matchesES) {
+                children.forEach((child, idx) => {
+                    child.textContent = currentLang === 'es' ? daysES[idx] : daysEN[idx];
+                });
+            }
+        }
+    });
+}
+
+function applyTranslations() {
+    // 1. Scopes static tags with data-i18n
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        const translation = t(key);
+        if (translation && translation !== key) {
+            if (el.tagName === 'INPUT' && el.placeholder !== undefined) {
+                el.placeholder = translation;
+            } else {
+                el.innerHTML = translation;
+            }
+        }
+    });
+
+    // 1b. Scopes accessible labels (aria-label) — QA v17.22
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        const translation = t(el.getAttribute('data-i18n-aria-label'));
+        if (translation) el.setAttribute('aria-label', translation);
+    });
+
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const translation = t(el.getAttribute('data-i18n-title'));
+        if (translation) el.setAttribute('title', translation);
+    });
+
+    // 2. Translate document title dynamically based on key
+    const pageTitleKey = document.body.dataset.pageTitleKey;
+    if (pageTitleKey) {
+        const pageTitle = t(pageTitleKey);
+        if (pageTitle) document.title = pageTitle;
+    }
+
+    // 3. Translate day headers
+    translateDayHeaders();
+
+    // 4. Aplicar reglas de cierre programado del Bono de Bienvenida (aviso 01/01/2027, retirada total 01/02/2027)
+    if (window.GEN_WELCOME_SUNSET && typeof window.GEN_WELCOME_SUNSET.applyDom === 'function') {
+        window.GEN_WELCOME_SUNSET.applyDom();
+    }
+}
+
+// Global exposure
+window.translations = translations;
+window.setLanguage = setLanguage;
+window.t = t;
+window.currentLang = currentLang;
+
+// Initialize on DOM ready
+document.addEventListener('DOMContentLoaded', () => {
+    // Auto-inject language pill selector if not already statically defined
+    let langDiv = document.getElementById('floating-lang-selector');
+    if (!langDiv) {
+        langDiv = document.createElement('nav');
+        langDiv.id = 'floating-lang-selector';
+        langDiv.setAttribute('aria-label', 'Selector de idioma');
+        
+        // CSS Style declarations for layout and high-contrast styling (completely bypassing Tailwind to avoid compiling issues)
+        langDiv.style.position = 'fixed';
+        
+        // Calculate marquee / cert banner offset dynamically to avoid overlaps
+        const marquee = document.querySelector('.custom-marquee-bg') || document.querySelector('.animate-marquee');
+        const certBanner = document.getElementById('gy-cert-banner');
+        let marqueeHeight = 0;
+        if (marquee) {
+            marqueeHeight = marquee.getBoundingClientRect().height;
+        }
+        const certBannerHeight = certBanner ? Math.max(0, Math.round(certBanner.getBoundingClientRect().height)) : 0;
+        
+        const isNative = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('is-native-app'));
+        const isProfilePage = window.location.pathname.includes('profile.html');
+        if (isProfilePage) {
+            langDiv.classList.add('is-profile-lang');
+            langDiv.style.top = 'auto';
+            langDiv.style.right = '18px';
+            langDiv.style.bottom = isNative ? 'max(calc(env(safe-area-inset-bottom, 0px) + 12px), 18px)' : '18px';
+            langDiv.style.left = 'auto';
+        } else if (marqueeHeight > 0) {
+            if (isNative) {
+                langDiv.style.top = `calc(var(--gy-notch-shield-height, 42px) + ${marqueeHeight + 10}px)`;
+                langDiv.style.right = '16px';
+            } else {
+                if (window.innerWidth < 768) {
+                    langDiv.style.position = 'absolute';
+                    langDiv.style.top = (certBannerHeight + marqueeHeight + 10) + 'px';
+                    langDiv.style.right = '14px';
+                } else {
+                    langDiv.style.top = (certBannerHeight + marqueeHeight + 16) + 'px'; // Positioned mathematically below cert banner & marquee
+                    langDiv.style.right = '24px';
+                }
+            }
+            langDiv.style.bottom = 'auto';
+            langDiv.style.left = 'auto';
+        } else {
+            if (isNative) {
+                langDiv.style.top = 'calc(var(--gy-notch-shield-height, 42px) + 14px)';
+                langDiv.style.right = '16px';
+            } else {
+                langDiv.style.top = (certBannerHeight + 16) + 'px';
+                langDiv.style.right = '24px';
+            }
+            langDiv.style.bottom = 'auto';
+            langDiv.style.left = 'auto';
+        }
+        
+        // En pantallas estrechas la franja de pestañas de clases.html queda justo
+        // debajo: el pill no debe taparla (bloqueaba el toque en CONSULTAS).
+        if (!isNative && window.innerWidth < 720) {
+            const controles = ['#btn-cat-yoga', '#btn-cat-consultas', '#btn-cat-talleres']
+                .map(sel => document.querySelector(sel))
+                .filter(Boolean);
+            let limite = 0;
+            controles.forEach(el => {
+                const b = el.getBoundingClientRect().bottom;
+                if (b > limite) limite = b;
+            });
+            const actual = parseFloat(langDiv.style.top);
+            const deseado = limite > 0 ? Math.round(limite + 12) : 0;
+            if (deseado > 0 && (!Number.isFinite(actual) || deseado > actual)) {
+                langDiv.style.top = deseado + 'px';
+            }
+        }
+        
+        langDiv.style.zIndex = '1050'; // Above page content, but below SweetAlert (1060) so modals stay usable.
+        langDiv.style.backgroundColor = '#795244'; // Elegant brand brown
+        langDiv.style.border = '1px solid rgba(248, 246, 242, 0.15)';
+        langDiv.style.borderRadius = '9999px';
+        langDiv.style.padding = isNative ? '4px 8px' : '4px 10px';
+        langDiv.style.display = 'flex';
+        langDiv.style.alignItems = 'center';
+        langDiv.style.gap = isNative ? '2px' : '4px';
+        langDiv.style.fontSize = '12px';
+        langDiv.style.color = '#f8f6f2'; // Brand cream text
+        langDiv.style.boxShadow = isNative ? '0 4px 14px rgba(38, 22, 12, 0.35)' : '0 6px 16px rgba(38, 22, 12, 0.2)';
+        langDiv.style.userSelect = 'none';
+        langDiv.style.fontFamily = "'Montserrat Arabic', Montserrat, sans-serif";
+        langDiv.style.pointerEvents = 'auto'; // Ensure clicks are always received
+        if (isNative) {
+            langDiv.style.touchAction = 'manipulation';
+            langDiv.style.webkitTapHighlightColor = 'transparent';
+        }
+        
+        langDiv.innerHTML = `
+            <button id="lang-btn-es" style="cursor:pointer; font-family:inherit; border:none; background:none; padding:4px 8px; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; outline:none; font-weight:900; text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:4px; color:#f8f6f2; opacity:1; touch-action:manipulation; -webkit-tap-highlight-color:transparent;">ES</button>
+            <span aria-hidden="true" style="color:rgba(248, 246, 242, 0.95); font-size:12px; pointer-events:none; user-select:none;">/</span>
+            <button id="lang-btn-en" style="cursor:pointer; font-family:inherit; border:none; background:none; padding:4px 8px; min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; outline:none; font-weight:500; text-decoration:none; color:#f8f6f2; opacity:0.85; touch-action:manipulation; -webkit-tap-highlight-color:transparent;">EN</button>
+        `;
+        document.body.appendChild(langDiv);
+    }
+    
+    // Bind programmatic click handlers for ES/EN buttons
+    const btnEs = document.getElementById('lang-btn-es');
+    const btnEn = document.getElementById('lang-btn-en');
+    if (btnEs) btnEs.addEventListener('click', () => setLanguage('es'));
+    if (btnEn) btnEn.addEventListener('click', () => setLanguage('en'));
+    
+
+// --- Banner de Cookies (AEPD / RGPD / LSSICE) ---
+function initCookieConsentBanner() {
+    try {
+        const isNative = !!(window.Capacitor?.isNativePlatform && window.Capacitor.isNativePlatform());
+        if (isNative) return;
+
+        const consent = localStorage.getItem('gy_cookie_consent');
+        if (consent) return;
+
+        if (document.getElementById('cookie-consent-banner')) return;
+
+        const banner = document.createElement('div');
+        banner.id = 'cookie-consent-banner';
+        banner.setAttribute('role', 'region');
+        banner.setAttribute('aria-label', 'Consentimiento de cookies');
+        banner.style.position = 'fixed';
+        banner.style.bottom = '0';
+        banner.style.left = '0';
+        banner.style.right = '0';
+        banner.style.zIndex = '100002';
+        banner.style.backgroundColor = '#2c221e';
+        banner.style.color = '#f8f6f2';
+        banner.style.borderTop = '2px solid #ab593d';
+        banner.style.boxShadow = '0 -4px 20px rgba(0,0,0,0.35)';
+        banner.style.padding = '16px 20px';
+        banner.style.fontFamily = "'Montserrat Arabic', Montserrat, sans-serif";
+
+        const bannerText = typeof t === 'function' ? t('cookie_banner_text') : 'Utilizamos cookies propias y de terceros con fines técnicos, analíticos y de seguridad conforme a nuestra <a href="politica-privacidad.html" style="color:#e06b53; text-decoration:underline; font-weight:600;">Política de Privacidad</a> y <a href="aviso-legal.html" style="color:#e06b53; text-decoration:underline; font-weight:600;">Aviso Legal</a>. Puedes aceptar todas las cookies o rechazar las no necesarias.';
+        const rejectText = typeof t === 'function' ? t('cookie_reject') : 'Rechazar no necesarias';
+        const acceptText = typeof t === 'function' ? t('cookie_accept') : 'Aceptar todas';
+
+        banner.innerHTML = `
+            <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: space-between;">
+                <div id="cookie-banner-text-content" style="font-size: 13px; line-height: 1.5; color: #f8f6f2; flex: 1;" data-i18n="cookie_banner_text">
+                    ${bannerText}
+                </div>
+                <div style="display: flex; gap: 10px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; width: 100%;">
+                    <button id="cookie-reject-all" type="button" style="cursor: pointer; background: transparent; border: 1px solid #f8f6f2; color: #f8f6f2; padding: 10px 18px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-size: 13px; font-weight: 600; transition: all 0.2s;" data-i18n="cookie_reject">
+                        ${rejectText}
+                    </button>
+                    <button id="cookie-accept-all" type="button" style="cursor: pointer; background: #ab593d; border: 1px solid #ab593d; color: #ffffff; padding: 10px 20px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-size: 13px; font-weight: 700; transition: all 0.2s; box-shadow: 0 2px 8px rgba(171, 89, 61, 0.4);" data-i18n="cookie_accept">
+                        ${acceptText}
+                    </button>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(banner);
+
+        const acceptBtn = document.getElementById('cookie-accept-all');
+        const rejectBtn = document.getElementById('cookie-reject-all');
+
+        if (acceptBtn) {
+            acceptBtn.addEventListener('click', () => {
+                try { localStorage.setItem('gy_cookie_consent', JSON.stringify({ choice: 'all', timestamp: new Date().toISOString() })); } catch (e) {}
+                banner.remove();
+            });
+        }
+
+        if (rejectBtn) {
+            rejectBtn.addEventListener('click', () => {
+                try { localStorage.setItem('gy_cookie_consent', JSON.stringify({ choice: 'necessary', timestamp: new Date().toISOString() })); } catch (e) {}
+                banner.remove();
+            });
+        }
+    } catch (err) {
+        console.warn('Cookie consent init error:', err);
+    }
+}
+
+    // Set initial states (sincroniza preferencia persistente en Web/iOS y tras bfcache/resume)
+    const initialPersisted = readPreferredLangEarly();
+    const isNativeBoot = !!(document.documentElement && document.documentElement.classList.contains('is-native-app'));
+    if (isNativeBoot && initialPersisted === 'es' && document.getElementById('native-app-view')) {
+        // Evita recorrer nodos ocultos de marketing en el hilo principal durante el arranque nativo.
+        currentLang = 'es';
+        try { document.documentElement.lang = 'es'; } catch (_) {}
+        if (window.GEN_WELCOME_SUNSET && typeof window.GEN_WELCOME_SUNSET.applyDom === 'function') {
+            window.GEN_WELCOME_SUNSET.applyDom();
+        }
+    } else {
+        setLanguage(initialPersisted);
+    }
+    if (!isNativeBoot) {
+        initCookieConsentBanner();
+    } else if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(initCookieConsentBanner, { timeout: 1500 });
+    } else {
+        setTimeout(initCookieConsentBanner, 300);
+    }
+
+    const syncPersistedLanguage = () => {
+        const storedLang = safeGetItem('yoga-lang', currentLang);
+        if ((storedLang === 'es' || storedLang === 'en') && storedLang !== currentLang) {
+            setLanguage(storedLang);
+        }
+    };
+    window.addEventListener('pageshow', syncPersistedLanguage);
+    window.addEventListener('genyoga:app-active', syncPersistedLanguage);
+    window.addEventListener('storage', (ev) => {
+        if (!ev || ev.key === 'yoga-lang') syncPersistedLanguage();
+    });
+});

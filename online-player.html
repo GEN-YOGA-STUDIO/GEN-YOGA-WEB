@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="application-version" content="20.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://www.youtube.com https://www.youtube-nocookie.com https://s.ytimg.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data: blob: https://jkjifmrrlyncuwpjhxvk.supabase.co https://i.ytimg.com https://img.youtube.com https://www.youtube.com https://www.youtube-nocookie.com https:; connect-src 'self' https://jkjifmrrlyncuwpjhxvk.supabase.co wss://jkjifmrrlyncuwpjhxvk.supabase.co https://cdn.jsdelivr.net https://cloudflareinsights.com; frame-src 'self' https://genyoga.studio https://www.youtube-nocookie.com https://www.youtube.com https://www.google.com; media-src 'self' blob: https://jkjifmrrlyncuwpjhxvk.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com https://billing.stripe.com" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png?v=20.0" />
+    <link rel="apple-touch-icon" sizes="180x180" href="img/apple-touch-icon.png?v=20.0" />
+    <title>GEN Yoga · Reproductor</title>
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #gy-relay-player,
+        #gy-relay-player iframe {
+            position: absolute;
+            inset: 0;
+            width: 100% !important;
+            height: 100% !important;
+            border: 0;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="gy-relay-player"></div>
+    <script>
+        (function () {
+            'use strict';
+
+            // Página puente del reproductor de Clases Online.
+            // YouTube exige un Referer HTTP válido y el WebView nativo carga la
+            // app desde un origen local (capacitor://localhost / https://localhost),
+            // por lo que el reproductor incrustado directamente da el error 153.
+            // Esta página se sirve desde el dominio real (genyoga.studio) y habla
+            // con la app por postMessage. El ID del vídeo nunca viaja en la URL.
+            var MARCA = 1;
+            var origenDestino = '*';
+            var reproductor = null;
+            var videoPendiente = '';
+            var autoplayPendiente = false;
+            var apiCargada = false;
+            var callbacksApi = [];
+            var intervalo = null;
+
+            function origenPermitido(origen) {
+                if (!origen) return false;
+                if (origen === 'null') {
+                    // Solo admitir origen null en esquemas propios de WebView nativo
+                    return window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:';
+                }
+                try {
+                    var url = new URL(origen);
+                    var host = (url.hostname || '').toLowerCase();
+                    if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return true;
+                    if (url.protocol === 'https:' && (host === 'genyoga.studio' || /\.genyoga\.studio$/.test(host))) return true;
+                    if (url.protocol === 'https:' && host === 'gen-yoga-studio.github.io') return true;
+                    var selfHost = (window.location.hostname || '').toLowerCase();
+                    var isSelfLocal = selfHost === 'localhost' || selfHost === '127.0.0.1';
+                    if (url.protocol === 'https:' && host === 'localhost') return true;
+                    if (isSelfLocal && (host === 'localhost' || host === '127.0.0.1')) return true;
+                    return false;
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            function enviar(mensaje) {
+                if (window.parent === window) return;
+                try {
+                    var carga = Object.assign({ gyPlayer: MARCA }, mensaje);
+                    window.parent.postMessage(carga, origenDestino);
+                } catch (_) { }
+            }
+
+            function cargarApi(callback) {
+                if (apiCargada && window.YT && window.YT.Player) {
+                    callback();
+                    return;
+                }
+                callbacksApi.push(callback);
+                if (document.getElementById('gy-relay-api')) return;
+                window.onYouTubeIframeAPIReady = function () {
+                    apiCargada = true;
+                    var pendientes = callbacksApi.splice(0);
+                    pendientes.forEach(function (fn) {
+                        try { fn(); } catch (_) { }
+                    });
+                };
+                var script = document.createElement('script');
+                script.id = 'gy-relay-api';
+                script.src = 'https://www.youtube.com/iframe_api';
+                script.async = true;
+                script.onerror = function () {
+                    callbacksApi = [];
+                    enviar({ evt: 'error', code: 'api' });
+                };
+                document.head.appendChild(script);
+            }
+
+            function iniciarIntervalo() {
+                if (intervalo) return;
+                intervalo = setInterval(function () {
+                    if (!reproductor || typeof reproductor.getCurrentTime !== 'function') return;
+                    try {
+                        enviar({
+                            evt: 'time',
+                            time: Number(reproductor.getCurrentTime()) || 0,
+                            duration: Number(reproductor.getDuration()) || 0
+                        });
+                    } catch (_) { }
+                }, 1000);
+            }
+
+            function crearReproductor(videoId, autoplay) {
+                var cleanVideoId = String(videoId || '').trim();
+                if (!/^[A-Za-z0-9_-]{11}$/.test(cleanVideoId)) {
+                    enviar({ evt: 'error', code: 'video' });
+                    return;
+                }
+                if (reproductor) {
+                    try {
+                        reproductor.loadVideoById(cleanVideoId);
+                        if (!autoplay) reproductor.pauseVideo();
+                        return;
+                    } catch (_) { }
+                }
+                videoPendiente = cleanVideoId;
+                autoplayPendiente = !!autoplay;
+                cargarApi(function () {
+                    if (!window.YT || typeof window.YT.Player !== 'function') {
+                        enviar({ evt: 'error', code: 'api' });
+                        return;
+                    }
+                    reproductor = new window.YT.Player('gy-relay-player', {
+                        videoId: videoPendiente,
+                        host: 'https://www.youtube-nocookie.com',
+                        playerVars: {
+                            playsinline: 1,
+                            rel: 0,
+                            modestbranding: 1,
+                            iv_load_policy: 3,
+                            disablekb: 1,
+                            fs: 0,
+                            // Controles de YouTube desactivados (controls: 0) para
+                            // evitar doble barra de reproducción sobre la interfaz GEN.
+                            // Si el WebView exige gesto inicial (gy-player--gesture), YouTube
+                            // muestra solo su botón central de inicio y nunca la barra inferior.
+                            controls: 0,
+                            autoplay: 1,
+                            enablejsapi: 1,
+                            origin: window.location.origin
+                        },
+                        events: {
+                            onReady: function (evento) {
+                                enviar({ evt: 'ready' });
+                                try {
+                                    if (autoplayPendiente) evento.target.playVideo();
+                                    enviar({ evt: 'state', state: Number(evento.target.getPlayerState()) });
+                                } catch (_) { }
+                                iniciarIntervalo();
+                            },
+                            onStateChange: function (evento) {
+                                enviar({ evt: 'state', state: Number(evento.data) });
+                            },
+                            onError: function (evento) {
+                                enviar({ evt: 'error', code: Number(evento.data) || 0 });
+                            }
+                        }
+                    });
+                });
+            }
+
+            function manejarOrden(datos) {
+                var cmd = datos.cmd;
+                if (cmd === 'load') {
+                    crearReproductor(String(datos.videoId || ''), datos.autoplay !== 0);
+                    return;
+                }
+                if (!reproductor) return;
+                try {
+                    if (cmd === 'play') reproductor.playVideo();
+                    else if (cmd === 'pause') reproductor.pauseVideo();
+                    else if (cmd === 'seek') reproductor.seekTo(Number(datos.seconds) || 0, true);
+                    else if (cmd === 'mute') reproductor.mute();
+                    else if (cmd === 'unmute') reproductor.unMute();
+                    else if (cmd === 'stop') reproductor.stopVideo();
+                } catch (_) { }
+            }
+
+            window.addEventListener('message', function (evento) {
+                if (window.parent !== window && evento.source !== window.parent) return;
+                var datos = evento.data;
+                if (!datos || typeof datos !== 'object' || datos.gyPlayer !== MARCA) return;
+                if (!origenPermitido(evento.origin)) return;
+                // Solo se fija un destino exacto para orígenes http(s); en el
+                // WebView nativo el origen es un esquema propio y se usa '*'.
+                if (evento.origin && /^https?:/i.test(evento.origin)) origenDestino = evento.origin;
+                manejarOrden(datos);
+            });
+        })();
+    </script>
+</body>
+
+</html>
