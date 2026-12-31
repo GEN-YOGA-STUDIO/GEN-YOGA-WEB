@@ -6768,7 +6768,7 @@
                                 class="hover:underline hover:text-cocoa transition" data-i18n="profile_footer_legal">Aviso Legal</a> • <a
                                 href="politica-privacidad.html"
                                 class="hover:underline hover:text-cocoa transition" data-i18n="profile_footer_privacy">Política de Privacidad</a></span>
-                        <span id="app-version-label" class="opacity-90 text-[10px] block mt-1">v20.0.2 | &copy; 2026 Gen Yoga</span>
+                        <span id="app-version-label" class="opacity-90 text-[10px] block mt-1">v20.0.5 | &copy; 2026 Gen Yoga</span>
                     </div>
                 </div>
             </footer>
@@ -15121,12 +15121,6 @@
             } catch (e) {
                 console.error('Error al iniciar reserva virtual:', e);
             } finally {
-                if (bookingBtn && !bookingSucceeded) {
-                    try {
-                        bookingBtn.disabled = false;
-                        bookingBtn.innerHTML = bookingBtnOrigHtml;
-                    } catch (_) {}
-                }
                 isReserving = false;
             }
         }
@@ -17315,12 +17309,6 @@
             try {
                 return await reservarInner(claseId, options);
             } finally {
-                if (bookingBtn && !bookingSucceeded) {
-                    try {
-                        bookingBtn.disabled = false;
-                        bookingBtn.innerHTML = bookingBtnOrigHtml;
-                    } catch (_) {}
-                }
                 isReserving = false;
             }
         }
@@ -41481,12 +41469,6 @@
                 console.error('Error fatal asignando consulta:', fatalErr);
                 Swal.fire('Error inesperado', fatalErr.message || 'No se pudo completar la asignación.', 'error');
             } finally {
-                if (bookingBtn && !bookingSucceeded) {
-                    try {
-                        bookingBtn.disabled = false;
-                        bookingBtn.innerHTML = bookingBtnOrigHtml;
-                    } catch (_) {}
-                }
                 isReserving = false;
             }
         }

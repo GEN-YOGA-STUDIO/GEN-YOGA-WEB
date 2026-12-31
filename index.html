@@ -1793,7 +1793,7 @@
                             Política de privacidad
                         </a>
                     </div>
-                    <span id="app-version-label-mobile" class="opacity-90 text-[12px]">v20.0.2 | &copy; 2026 Gen Yoga</span>
+                    <span id="app-version-label-mobile" class="opacity-90 text-[12px]">v20.0.5 | &copy; 2026 Gen Yoga</span>
                 </div>
             </div>
         </div>
@@ -1893,7 +1893,7 @@
                             class="hover:text-sand transition underline decoration-transparent hover:decoration-sand inline-flex items-center py-2 min-h-[44px]"
                             data-i18n="footer_privacy">Política de privacidad</a>
                     </div>
-                    <span id="app-version-label" class="opacity-90 text-[12px]">v20.0.2 | &copy; 2026 Gen Yoga</span>
+                    <span id="app-version-label" class="opacity-90 text-[12px]">v20.0.5 | &copy; 2026 Gen Yoga</span>
                 </div>
             </div>
         </footer>
@@ -2463,7 +2463,12 @@
             });
         }
 
+        let closeModalTimer = null;
         window.openModal = function (modalId) {
+            if (closeModalTimer) {
+                clearTimeout(closeModalTimer);
+                closeModalTimer = null;
+            }
             modalContents.forEach(el => el.classList.add('hidden'));
             const target = document.getElementById(`modal-${modalId}`);
             if (target) {
@@ -2490,7 +2495,9 @@
             stopModalMedia();
             modalOverlay.classList.add('opacity-0');
             document.body.style.overflow = '';
-            setTimeout(() => {
+            if (closeModalTimer) clearTimeout(closeModalTimer);
+            closeModalTimer = setTimeout(() => {
+                closeModalTimer = null;
                 modalOverlay.classList.add('hidden');
                 modalContents.forEach(el => el.classList.add('hidden'));
             }, 300);
